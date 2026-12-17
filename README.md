@@ -21,6 +21,7 @@ UrikamiOS + MikuOS provides a Debian ARM64 environment with KDE Plasma inside An
 ### Requirements
 
 - ARM64 Android device; 6 GB RAM and 8 GB free storage or more are recommended.
+- The Debian desktop setup preinstalls **Google Chrome Stable** and **Firefox ESR**.
 - Termux installed from [F-Droid](https://f-droid.org/packages/com.termux/) or its [official GitHub releases](https://github.com/termux/termux-app/releases). Do not use the Google Play build.
 - The separate **Termux:X11 Android APK** from [official releases](https://github.com/termux/termux-x11/releases). The installer installs the `termux-x11-nightly` companion package inside Termux.
 - A Bluetooth or USB keyboard and mouse are recommended for desktop use.
