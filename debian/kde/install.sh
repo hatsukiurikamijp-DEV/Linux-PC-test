@@ -19,7 +19,7 @@ install_group() {
 echo "[kde] Refreshing Debian package indexes…"
 apt-get update
 echo "[kde] Installing required in-app X11 display services…"
-apt-get install -y --no-install-recommends dbus dbus-x11 xvfb x11vnc x11-utils xauth util-linux
+apt-get install -y --no-install-recommends dbus dbus-x11 xvfb x11vnc x11-utils xauth util-linux passwd
 echo "[kde] Installing X11 and Plasma desktop packages…"
 install_group xdg-utils xdg-user-dirs xwayland   plasma-desktop plasma-workspace kwin-x11 systemsettings   breeze breeze-icon-theme kde-cli-tools dolphin konsole kwrite   plasma-pa kdialog
 echo "[kde] Trying optional Wayland session packages…"

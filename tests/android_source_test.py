@@ -50,6 +50,7 @@ assert "RFB" in read("android/app/src/main/java/com/urikami/os/LinuxDesktopActiv
 assert "Xvfb" in read("debian/kde/start-desktop.sh")
 assert "x11vnc" in read("debian/kde/start-desktop.sh")
 assert "xvfb" in read("debian/kde/install.sh") and "x11vnc" in read("debian/kde/install.sh")
+assert "passwd" in read("debian/kde/install.sh")
 assert 'assets.srcDir("../../gaming")' not in gradle
 
 assert read("android/app/src/main/assets/installers/install-kde.sh") == read("debian/kde/install.sh")

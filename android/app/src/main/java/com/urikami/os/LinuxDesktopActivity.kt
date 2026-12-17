@@ -220,8 +220,8 @@ class LinuxDesktopActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_UP -> return 0xff52
             KeyEvent.KEYCODE_DPAD_RIGHT -> return 0xff53
             KeyEvent.KEYCODE_DPAD_DOWN -> return 0xff54
-            KeyEvent.KEYCODE_HOME -> return 0xff50
-            KeyEvent.KEYCODE_END -> return 0xff57
+            KeyEvent.KEYCODE_MOVE_HOME -> return 0xff50
+            KeyEvent.KEYCODE_MOVE_END -> return 0xff57
             KeyEvent.KEYCODE_PAGE_UP -> return 0xff55
             KeyEvent.KEYCODE_PAGE_DOWN -> return 0xff56
             KeyEvent.KEYCODE_SHIFT_LEFT -> return 0xffe1

@@ -57,7 +57,7 @@ class ComponentInstallerActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(20), dp(18), dp(18))
-            setBackgroundColor(background)
+            setBackgroundColor(this@ComponentInstallerActivity.background)
         }
         val title = TextView(this).apply {
             text = if (component == "kde") "KDE Plasma setup" else "Windows components setup"
