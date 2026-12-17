@@ -24,7 +24,7 @@ assert "Build static Android PRoot runtime" in workflow
 assert "assets/runtime/aarch64" in workflow
 assert "jniLibs/arm64-v8a" in workflow
 assert "nativeLibraryDir" in read("android/app/src/main/java/com/urikami/os/LinuxRuntimeManager.kt")
-assert "KDE Plasma/X11" in readme and "not complete yet" in readme
+assert "in-app RFB client" in readme and "software rendering" in readme
 print("Android source integration checks passed")
 
 # Optional Linux desktop component metadata and host USB policy.
@@ -51,3 +51,8 @@ assert "Xvfb" in read("debian/kde/start-desktop.sh")
 assert "x11vnc" in read("debian/kde/start-desktop.sh")
 assert "xvfb" in read("debian/kde/install.sh") and "x11vnc" in read("debian/kde/install.sh")
 assert 'assets.srcDir("../../gaming")' not in gradle
+
+assert read("android/app/src/main/assets/installers/install-kde.sh") == read("debian/kde/install.sh")
+assert read("android/app/src/main/assets/installers/start-kde-desktop.sh") == read("debian/kde/start-desktop.sh")
+assert read("android/app/src/main/assets/installers/setup-gaming.sh") == read("gaming/setup-gaming.sh")
+assert "scriptFile.parentFile" in read("android/app/src/main/java/com/urikami/os/LinuxRuntimeManager.kt")

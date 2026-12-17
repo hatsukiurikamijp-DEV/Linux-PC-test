@@ -51,7 +51,7 @@ done
 [ "$ready" = 1 ] || { echo "[desktop] Xvfb display timed out." >&2; exit 13; }
 
 x11vnc -display "$DISPLAY" -rfbport 5901 -localhost -nopw -shared -forever \
-  -noxdamage -ncache 0 -repeat -encodings raw -quiet >"$VNC_LOG" 2>&1 &
+  -noxdamage -ncache 0 -repeat -encodings raw >"$VNC_LOG" 2>&1 &
 VNC_PID=$!
 
 for attempt in $(seq 1 40); do

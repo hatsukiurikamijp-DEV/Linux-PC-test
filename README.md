@@ -21,7 +21,7 @@ The Android app no longer requires Termux, Termux:X11, DroidDeck, or a GitHub ch
 
 - **App-managed Debian:** On first launch, the app downloads the official Debian Bookworm ARM64 slim image directly from Docker Registry and installs it into the app-private data directory.
 - **Bundled PRoot:** The APK build workflow compiles a static Android ARM64 PRoot executable and loader, then packages them as extracted APK native libraries. This avoids Android 10+ exec restrictions on binaries copied into the app's ordinary data directory.
-- **In-app Linux console:** A Debian shell can be started directly inside UrikamiOS for diagnostics. The planned one-tap KDE Plasma desktop session is a separate integration milestone.
+- **In-app KDE Plasma:** The app starts a private Xvfb display and Plasma session inside Debian, then renders the local framebuffer in its own Android View with an internal RFB client. No external X11 or VNC application is needed.
 - **Stream Deck workspace:** A built-in 15-key software deck supports editable labels and actions. Long-press a key to configure it.
 - **Virtual Stream Deck:** A 15-key software deck runs inside the app. This build focuses on the virtual interface; physical USB hardware is outside the current scope.
 
@@ -58,7 +58,7 @@ Debug APKs are for testing. A release APK requires signing credentials kept outs
 ### Important limitations
 
 - Android continues to own the kernel and physical hardware. Debian runs as an unprivileged PRoot userspace; it is not a bootable Linux kernel or virtual machine.
-- KDE Plasma/X11 is not yet rendered inside the app.
+- The first in-app KDE backend uses software rendering via Mesa llvmpipe; Vulkan/Turnip GPU acceleration is not wired into the Android host.
 - The Stream Deck driver is model-specific; unsupported models are not claimed to work.
 - Real-device USB, graphics, suspend/resume and performance testing is still required.
 
@@ -85,7 +85,7 @@ Androidアプリの実行にTermux、Termux:X11、DroidDeck、GitHubからのソ
 
 ### 現在の実装状況
 
-Debianベースランタイムとアプリ内シェルは実装済みです。**KDE Plasmaのグラフィカル表示機能はまだ完成していません。** そのため、現在のビルドではActivity内のコンソールでLinuxコマンドを実行します。KDEテーマ素材と既存のDebianセットアップスクリプトは、次の統合作業に向けてリポジトリに残しています。
+Debianベースランタイムとアプリ内シェルは実装済みです。**KDE PlasmaはUrikamiOS内で表示できます。** Debian内のXvfb上でPlasmaを起動し、内蔵RFBクライアントが画面をAndroid Viewに描画します。初期バックエンドはllvmpipeによるソフトウェア描画です。
 
 実機Stream Deckの直接操作は、現在次の15キー機種に対応しています。
 
@@ -101,7 +101,7 @@ Debianベースランタイムとアプリ内シェルは実装済みです。**
 
 アプリの**Components**タブから、アプリ管理Debian rootfs内へKDEパッケージとWindows互換環境を直接インストールできます。KDEはDebian署名付きAPTリポジトリを使用します。[KDEセットアップ](debian/kde/README.md)と[公式KDEソース一覧](https://download.kde.org/stable/plasma/)を参照してください。Windows環境はWine、Box64、DXVK、VKD3D、WinetricksのVisual C++ 2022で構成します。
 
-これらのインストールは大容量ダウンロードとストレージを必要とするため、ユーザーが明示的に実行します。**KDEのグラフィカルレンダラーはまだ統合されていない**ため、Plasmaパッケージを入れるだけではAndroid Activity内にデスクトップは表示されません。TurnipドライバーはAndroidホストのGPU/ABIに依存するため、PRootへ無条件にコピーしません。
+これらのインストールは大容量ダウンロードとストレージを必要とするため、ユーザーが明示的に実行します。KDEはPlasmaパッケージのインストール後、LinuxタブからUrikamiOS内で起動できます。初期バックエンドはソフトウェア描画で、Turnip/VulkanによるGPUアクセラレーションはまだ統合されていません。TurnipドライバーはAndroidホストのGPU/ABIに依存するため、PRootへ無条件にコピーしません。
 
 フルLinux PCでElgato機器を使う場合は[udevルール](udev/99-urikami-streamdeck.rules)を参照してください。Android/PRootではudevではなくUSB Host APIの権限を使用します。[StreamControllerの説明](streamcontroller/README.md)も参照してください。
 
@@ -123,7 +123,7 @@ debug APKはテスト用です。release APKには、リポジトリ外で安全
 ### 重要な制限事項
 
 - カーネルと物理ハードウェアは引き続きAndroidが管理します。Debianはroot権限なしのPRoot userspaceで動作し、起動可能なLinuxカーネルや仮想マシンではありません。
-- KDE Plasma/X11の画面表示はまだアプリ内に統合されていません。
+- KDEの初期表示バックエンドはllvmpipeによるソフトウェア描画です。
 - Stream Deckのドライバーは機種ごとに異なり、未対応モデルの動作は保証しません。
 - USB、グラフィックス、スリープ復帰、性能について実機テストが必要です。
 

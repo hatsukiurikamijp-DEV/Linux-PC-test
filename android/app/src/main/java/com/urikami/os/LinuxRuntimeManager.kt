@@ -147,6 +147,9 @@ object LinuxRuntimeManager {
             throw IOException("Không tạo được thư mục script.")
         }
         val scriptFile = File(scriptDirectory, assetName)
+        scriptFile.parentFile?.let { parent ->
+            if (!parent.exists() && !parent.mkdirs()) throw IOException("Không tạo được thư mục script.")
+        }
         context.assets.open(assetName).use { input ->
             FileOutputStream(scriptFile).use { output -> input.copyTo(output) }
         }

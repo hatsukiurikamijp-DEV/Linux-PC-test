@@ -110,6 +110,10 @@ class LinuxDesktopActivity : Activity() {
             try {
                 setStatus("Starting Xvfb and KDE Plasma…")
                 val process = LinuxRuntimeManager.startDesktop(this)
+                if (stopping || isFinishing || isDestroyed) {
+                    process.destroy()
+                    return@Thread
+                }
                 desktopProcess = process
                 Thread({
                     process.inputStream.bufferedReader().useLines { lines ->
@@ -124,8 +128,8 @@ class LinuxDesktopActivity : Activity() {
 
                 var connected: RfbClient? = null
                 var lastError: Throwable? = null
-                repeat(50) {
-                    if (stopping || isFinishing || isDestroyed) return@repeat
+                var attempt = 0
+                while (attempt < 50 && !stopping && !isFinishing && !isDestroyed) {
                     if (!process.isAlive) {
                         throw IOException("KDE process exited before the display was ready.")
                     }
@@ -135,15 +139,16 @@ class LinuxDesktopActivity : Activity() {
                                 mainHandler.post {
                                     if (!isFinishing && !isDestroyed) {
                                         surface.setBitmap(bitmap)
-                                        status.text = "KDE Plasma · 1280×800"
+                                        status.text = "KDE Plasma · ${bitmap.width}×${bitmap.height}"
                                     }
                                 }
                             },
                             onError = { error -> setStatus("Desktop display stopped: ${error.message}") }
                         )
-                        return@repeat
+                        break
                     } catch (error: Exception) {
                         lastError = error
+                        attempt += 1
                         Thread.sleep(500)
                     }
                 }
@@ -384,7 +389,7 @@ private class RfbClient private constructor(
             val red = bytes[offset + 2].toInt() and 0xff
             pixels[index] = -0x1000000 or (red shl 16) or (green shl 8) or blue
         }
-        synchronized(bitmapLock) {
+        synchronized(current) {
             current.setPixels(pixels, 0, width, x, y, width, height)
         }
         onFrame(current)
@@ -452,8 +457,10 @@ private class RfbClient private constructor(
                 output.flush()
             }
         } catch (error: Exception) {
-            close()
-            if (!closed) onError(error)
+            if (!closed) {
+                onError(error)
+                close()
+            }
         }
     }
 
