@@ -35,3 +35,11 @@ assert "vcrun2022" in read("gaming/setup-gaming.sh")
 assert "dxvk" in read("gaming/setup-gaming.sh") and "vkd3d" in read("gaming/setup-gaming.sh")
 assert 'ATTRS{idVendor}=="0fd9"' in read("udev/99-urikami-streamdeck.rules")
 assert "Android USB Host" in read("streamcontroller/README.md") or "UsbManager" in read("streamcontroller/README.md")
+
+assert "ComponentInstallerActivity" in manifest
+assert "ComponentInstallerActivity" in main
+assert "renderComponents()" in main
+assert "startBundledScript" in read("android/app/src/main/java/com/urikami/os/LinuxRuntimeManager.kt")
+assert 'assets.srcDir("../../gaming")' in gradle
+assert 'assets.srcDir("../../debian/kde")' in gradle
+assert "vcrun2022" in read("gaming/setup-gaming.sh")

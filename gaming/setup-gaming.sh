@@ -4,7 +4,7 @@
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
-USER_NAME="${1:-${LINUX_USER:-urikami}}"
+USER_NAME="${1:-${LINUX_USER:-root}}"
 BOX64_TAG="${BOX64_TAG:-v0.4.4}"
 WINETRICKS_COMMIT="f3890f670867b5ffbc3938726db45c0f7d16c8ba"
 WINE_DIR="/opt/wine-x86_64"
@@ -21,7 +21,7 @@ command -v git >/dev/null 2>&1 || die "git is required."
 
 say "Installing build tools and Windows component helpers…"
 apt-get update
-apt-get install -y --no-install-recommends ca-certificates curl wget git cmake build-essential python3 xz-utils zstd winbind cabextract unzip p7zip-full
+apt-get install -y --no-install-recommends ca-certificates curl wget git cmake build-essential python3 xz-utils zstd winbind cabextract unzip p7zip-full util-linux
 
 if ! command -v box64 >/dev/null 2>&1; then
   say "Building upstream Box64 ${BOX64_TAG} for Debian ARM64…"
@@ -85,14 +85,24 @@ chmod 0755 /usr/local/bin/urikami-wine
 ln -sf urikami-wine /usr/local/bin/wine
 ln -sf urikami-wine /usr/local/bin/wine64
 
-if command -v runuser >/dev/null 2>&1; then
-  USER_HOME="$(getent passwd "$USER_NAME" | cut -d: -f6)"
-  [ -n "$USER_HOME" ] || die "Cannot locate home directory for $USER_NAME."
-  install -d -o "$USER_NAME" -g "$USER_NAME" "$USER_HOME/.wine-urikami"
-  say "Installing VC++ 2022, DXVK and VKD3D into the user's Wine prefix…"
-  runuser -u "$USER_NAME" -- env     HOME="$USER_HOME" PATH="$WINE_DIR/bin:/usr/local/bin:/usr/bin:/bin"     WINE="/usr/local/bin/urikami-wine"     WINEPREFIX="$USER_HOME/.wine-urikami" WINEARCH=win64     BOX64_LOG=0 BOX64_NOBANNER=1 BOX64_DYNAREC=1     /usr/local/bin/winetricks -q vcrun2022 dxvk vkd3d
+USER_HOME="$(getent passwd "$USER_NAME" | cut -d: -f6)"
+[ -n "$USER_HOME" ] || die "Cannot locate home directory for $USER_NAME."
+install -d -o "$USER_NAME" -g "$USER_NAME" "$USER_HOME/.wine-urikami"
+say "Installing VC++ 2022, DXVK and VKD3D into the selected Wine prefix…"
+if [ "$USER_NAME" = "root" ]; then
+  env HOME="$USER_HOME" PATH="$WINE_DIR/bin:/usr/local/bin:/usr/bin:/bin" \
+    WINE="/usr/local/bin/urikami-wine" \
+    WINEPREFIX="$USER_HOME/.wine-urikami" WINEARCH=win64 \
+    BOX64_LOG=0 BOX64_NOBANNER=1 BOX64_DYNAREC=1 \
+    /usr/local/bin/winetricks -q vcrun2022 dxvk vkd3d
+elif command -v runuser >/dev/null 2>&1; then
+  runuser -u "$USER_NAME" -- env HOME="$USER_HOME" PATH="$WINE_DIR/bin:/usr/local/bin:/usr/bin:/bin" \
+    WINE="/usr/local/bin/urikami-wine" \
+    WINEPREFIX="$USER_HOME/.wine-urikami" WINEARCH=win64 \
+    BOX64_LOG=0 BOX64_NOBANNER=1 BOX64_DYNAREC=1 \
+    /usr/local/bin/winetricks -q vcrun2022 dxvk vkd3d
 else
-  warn "runuser unavailable; Wine is installed but the user prefix was not initialized."
+  die "runuser is required when installing for a non-root Linux user."
 fi
 
 say "Installed: Box64 + Wine + VC++ 2022 + DXVK + VKD3D."

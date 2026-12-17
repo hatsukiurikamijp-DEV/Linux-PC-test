@@ -34,9 +34,9 @@ The virtual Stream Deck provides a 5×3 key grid with editable labels and action
 
 ### KDE and Windows compatibility components
 
-The Debian setup installs KDE Plasma packages from Debian's signed APT repositories; see [the KDE setup notes](debian/kde/README.md) and the [official KDE source archive index](https://download.kde.org/stable/plasma/). The optional Windows stack is documented in [gaming/README.md](gaming/README.md) and includes Wine, Box64, DXVK, VKD3D and Visual C++ 2022 through Winetricks. Component metadata and GPU compatibility requirements are in [gaming/components.json](gaming/components.json).
+The app's **Components** tab can now launch the bundled KDE package installer and the optional Windows compatibility setup directly inside the app-managed Debian rootfs. KDE packages come from Debian's signed APT repositories; see [KDE setup notes](debian/kde/README.md) and the [official KDE source archive index](https://download.kde.org/stable/plasma/). The gaming setup includes Wine, Box64, DXVK, VKD3D and Visual C++ 2022 through Winetricks. Component metadata is in [gaming/components.json](gaming/components.json).
 
-These Linux-side setup scripts are optional and are **not yet launched by the Android APK's one-tap runtime UI**. Turnip drivers are not copied into PRoot because they must match the Android host GPU/driver ABI.
+These installers are opt-in because they require large downloads, storage and build time. The **KDE graphical renderer is still not integrated**, so installing Plasma packages does not yet display the desktop inside the Android Activity. Turnip drivers are not copied into PRoot because they must match the Android host GPU/driver ABI.
 
 For Elgato hardware on a full Linux PC, see [the udev rule](udev/99-urikami-streamdeck.rules). Android instead uses its USB Host permission flow; udev rules do not apply inside Android/PRoot. [StreamController notes](streamcontroller/README.md) document the separate GPL-3.0 Linux app reference.
 
@@ -99,9 +99,9 @@ Debianベースランタイムとアプリ内シェルは実装済みです。**
 
 ### KDEとWindows互換コンポーネント
 
-Debianセットアップは、Debianの署名付きAPTリポジトリからKDE Plasmaをインストールします。[KDEセットアップ](debian/kde/README.md)と[公式KDEソース一覧](https://download.kde.org/stable/plasma/)を参照してください。オプションのWindows環境（Wine、Box64、DXVK、VKD3D、WinetricksのVisual C++ 2022）は[gaming/README.md](gaming/README.md)と[gaming/components.json](gaming/components.json)に記載しています。
+アプリの**Components**タブから、アプリ管理Debian rootfs内へKDEパッケージとWindows互換環境を直接インストールできます。KDEはDebian署名付きAPTリポジトリを使用します。[KDEセットアップ](debian/kde/README.md)と[公式KDEソース一覧](https://download.kde.org/stable/plasma/)を参照してください。Windows環境はWine、Box64、DXVK、VKD3D、WinetricksのVisual C++ 2022で構成します。
 
-これらのLinux側セットアップは任意であり、**現在のAndroid APKのワンタップ起動UIからはまだ実行されません**。TurnipドライバーはAndroidホストのGPU/ABIに依存するため、PRootへ無条件にコピーしません。
+これらのインストールは大容量ダウンロードとストレージを必要とするため、ユーザーが明示的に実行します。**KDEのグラフィカルレンダラーはまだ統合されていない**ため、Plasmaパッケージを入れるだけではAndroid Activity内にデスクトップは表示されません。TurnipドライバーはAndroidホストのGPU/ABIに依存するため、PRootへ無条件にコピーしません。
 
 フルLinux PCでElgato機器を使う場合は[udevルール](udev/99-urikami-streamdeck.rules)を参照してください。Android/PRootではudevではなくUSB Host APIの権限を使用します。[StreamControllerの説明](streamcontroller/README.md)も参照してください。
 

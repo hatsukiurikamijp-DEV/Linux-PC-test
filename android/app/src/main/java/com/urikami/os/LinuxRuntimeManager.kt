@@ -1,6 +1,7 @@
 package com.urikami.os
 
 import android.content.Context
+import android.net.ConnectivityManager
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import org.json.JSONObject
@@ -125,6 +126,63 @@ object LinuxRuntimeManager {
             }
             onComplete(result)
         }.start()
+    }
+
+
+    /**
+     * Starts an app-bundled setup script inside the private Debian rootfs.
+     * The app supplies the script and Android's current DNS servers; the user
+     * never needs to open a shell or type commands.
+     */
+    fun startBundledScript(context: Context, component: String): Process {
+        check(isInstalled(context)) { "Linux Runtime chưa được cài đặt." }
+        val (assetName, guestScript) = when (component) {
+            "kde" -> "install.sh" to "/tmp/urikami-install-kde.sh"
+            "gaming" -> "setup-gaming.sh" to "/tmp/urikami-setup-gaming.sh"
+            else -> throw IllegalArgumentException("Unknown component setup.")
+        }
+
+        val scriptDirectory = File(context.filesDir, "component-scripts")
+        if (!scriptDirectory.exists() && !scriptDirectory.mkdirs()) {
+            throw IOException("Không tạo được thư mục script.")
+        }
+        val scriptFile = File(scriptDirectory, assetName)
+        context.assets.open(assetName).use { input ->
+            FileOutputStream(scriptFile).use { output -> input.copyTo(output) }
+        }
+
+        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val dnsServers = connectivity.getLinkProperties(connectivity.activeNetwork)
+            ?.dnsServers.orEmpty()
+            .mapNotNull { it.hostAddress?.substringBefore('%') }
+            .distinct()
+        if (dnsServers.isEmpty()) throw IOException("Android chưa cung cấp máy chủ DNS. Hãy kiểm tra kết nối mạng.")
+
+        val resolverFile = File(context.cacheDir, "urikami-resolv.conf")
+        resolverFile.writeText(dnsServers.joinToString("\n") { "nameserver $it" } + "\n")
+
+        val command = mutableListOf(
+            proot(context).absolutePath, "--link2symlink", "--kill-on-exit", "-0",
+            "-r", rootfs(context).absolutePath,
+            "-b", "/dev", "-b", "/proc",
+            "-b", "${scriptFile.absolutePath}:$guestScript",
+            "-b", "${resolverFile.absolutePath}:/tmp/urikami-resolv.conf",
+            "-w", "/root",
+            "/usr/bin/env", "-i", "HOME=/root", "USER=root", "LOGNAME=root",
+            "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            "LANG=C.UTF-8", "TERM=xterm-256color", "DEBIAN_FRONTEND=noninteractive",
+            "/bin/bash", "-lc",
+            "cp /tmp/urikami-resolv.conf /etc/resolv.conf 2>/dev/null || { rm -f /etc/resolv.conf; cp /tmp/urikami-resolv.conf /etc/resolv.conf; }; exec /bin/bash $guestScript"
+        )
+        return ProcessBuilder(command)
+            .directory(context.filesDir)
+            .redirectErrorStream(true)
+            .apply {
+                environment()["PROOT_LOADER"] = prootLoader(context).absolutePath
+                environment()["PROOT_NO_SECCOMP"] = "1"
+                environment()["PROOT_TMP_DIR"] = File(context.cacheDir, "proot-tmp").apply { mkdirs() }.absolutePath
+            }
+            .start()
     }
 
     fun startShell(context: Context): Process {

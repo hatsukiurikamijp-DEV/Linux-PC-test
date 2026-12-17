@@ -108,7 +108,7 @@ class MainActivity : Activity() {
         buildHeader()
         buildTabs()
         root.addView(space(18))
-        if (page == "linux") renderLinux() else renderDeck()
+        when (page) { "linux" -> renderLinux(); "components" -> renderComponents(); else -> renderDeck() }
         root.addView(space(12))
         val footer = text(
             "URK SYSTEMS  ·  Android host  ·  App-owned Linux runtime",
@@ -158,12 +158,11 @@ class MainActivity : Activity() {
         root.addView(header)
         root.addView(space(18))
         root.addView(text(
-            if (page == "linux") "Your Linux space." else "Your control deck.",
+            when (page) { "linux" -> "Your Linux space."; "components" -> "Your component center."; else -> "Your control deck." },
             27f, white, true
         ))
         root.addView(text(
-            if (page == "linux") "A desktop environment, ready when you are."
-            else "Quick actions in a clean, tactile layout.",
+            when (page) { "linux" -> "A desktop environment, ready when you are."; "components" -> "Install desktop and Windows compatibility layers."; else -> "Quick actions in a clean, tactile layout." },
             13f, muted
         ))
         root.addView(space(18))
@@ -176,6 +175,7 @@ class MainActivity : Activity() {
             background = rounded(panel, 17)
         }
         tab(bar, "LINUX", page == "linux", amber) { switchPage("linux") }
+        tab(bar, "COMPONENTS", page == "components", teal) { switchPage("components") }
         tab(bar, "STREAM DECK", page == "deck", teal) { switchPage("deck") }
         root.addView(bar, LinearLayout.LayoutParams(-1, dp(52)))
     }
@@ -321,6 +321,60 @@ class MainActivity : Activity() {
             "The virtual keypad runs in this app. No external Stream Deck app or USB hardware is required for this mode.",
             12f, muted
         ))
+    }
+
+
+    private fun renderComponents() {
+        val kde = card("KDE PLASMA", "Desktop environment · Debian ARM64", amber)
+        kde.addView(text(
+            "Install the Plasma desktop, window manager, panel, settings and core KDE apps from Debian's signed repositories.",
+            12f, muted
+        ))
+        actionButton(kde, "INSTALL KDE PLASMA PACKAGES", amber, LinuxRuntimeManager.isInstalled(this)) {
+            openComponentInstaller("kde")
+        }
+        actionButton(kde, "LAUNCH DESKTOP · RENDERER PENDING", teal, false) { }
+
+        val gaming = card("WINDOWS COMPATIBILITY STACK", "Optional · large download · experimental", teal)
+        val stack = listOf(
+            "Compatibility Layer  ·  Wine x86_64",
+            "CPU Translator  ·  Box64",
+            "GPU Driver  ·  Turnip (Adreno only; host integration pending)",
+            "DirectX / Vulkan  ·  DXVK + VKD3D-Proton",
+            "Windows Runtime  ·  Visual C++ 2022"
+        )
+        stack.forEach { gaming.addView(text("•  $it", 11f, white)) }
+        gaming.addView(space(8))
+        actionButton(gaming, "INSTALL WINDOWS COMPONENTS", teal, LinuxRuntimeManager.isInstalled(this)) {
+            openComponentInstaller("gaming")
+        }
+        gaming.addView(text(
+            "This compiles Box64 and downloads Wine and Windows runtimes. It can take a long time and needs substantial free storage. Turnip is not installed automatically.",
+            11f, muted
+        ))
+
+        val gpu = card("GPU DRIVER COMPATIBILITY", "Safe hardware matching", amber)
+        gpu.addView(text(
+            "Your uploaded Android Turnip V32 is a host-side Android library. The A8xx Linux archive requires Adreno 8xx / Snapdragon 8 Elite and glibc 2.38+, while this Debian Bookworm runtime is glibc 2.36. Neither is installed automatically.",
+            11f, muted
+        ))
+
+        val usb = card("ELGATO USB ACCESS", "Linux host vs Android", teal)
+        usb.addView(text(
+            "The udev rule with vendor ID 0fd9 is available for a full Linux PC. Android does not run udev inside this app; Android USB Host permission is the correct path. The virtual 15-key deck remains available in the Stream Deck tab.",
+            11f, muted
+        ))
+    }
+
+    private fun openComponentInstaller(component: String) {
+        if (!LinuxRuntimeManager.isInstalled(this)) {
+            toast("Hãy cài Linux Runtime trước.")
+            return
+        }
+        startActivity(
+            Intent(this, ComponentInstallerActivity::class.java)
+                .putExtra(ComponentInstallerActivity.EXTRA_COMPONENT, component)
+        )
     }
 
     private fun startRuntimeInstall() {
