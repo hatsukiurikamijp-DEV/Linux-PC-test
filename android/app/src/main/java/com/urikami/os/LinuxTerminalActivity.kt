@@ -54,7 +54,7 @@ class LinuxTerminalActivity : Activity() {
             hint = "Nhập lệnh Linux rồi nhấn Enter"
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
-            singleLine = true
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEND
             setOnEditorActionListener { _, _, _ -> sendCommand(); true }
         }
