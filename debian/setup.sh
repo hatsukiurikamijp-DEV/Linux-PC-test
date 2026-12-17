@@ -25,8 +25,41 @@ say "Cài KDE Plasma (rút gọn, không có màn hình đăng nhập)…"
 install_pkgs plasma-desktop plasma-workspace kwin-x11 systemsettings \
   breeze breeze-icon-theme kde-cli-tools kde-config-gtk-style \
   dolphin konsole kwrite plasma-pa kdialog
-say "Cài ứng dụng cơ bản và gõ tiếng Việt…"
-install_pkgs firefox-esr fcitx5 fcitx5-unikey fcitx5-frontend-gtk3 fcitx5-frontend-qt6 || true
+say "Cài công cụ gõ tiếng Việt…"
+install_pkgs fcitx5 fcitx5-unikey fcitx5-frontend-gtk3 fcitx5-frontend-qt6
+
+say "Cài Firefox ESR…"
+install_pkgs firefox-esr
+
+say "Cài Google Chrome Stable theo kiến trúc Debian…"
+install_google_chrome() {
+  local arch deb
+  arch="$(dpkg --print-architecture)"
+  case "$arch" in
+    amd64|arm64) ;;
+    *)
+      warn "Google Chrome Stable không có gói cho kiến trúc $arch; Firefox ESR vẫn được cài."
+      return 0
+      ;;
+  esac
+
+  deb="/tmp/google-chrome-stable-${arch}.deb"
+  if ! curl -fL --retry 3 --connect-timeout 20 \
+    "https://dl.google.com/linux/direct/google-chrome-stable_current_${arch}.deb" \
+    -o "$deb"; then
+    rm -f "$deb"
+    warn "Không tải được Google Chrome Stable cho $arch; Firefox ESR vẫn dùng được."
+    return 0
+  fi
+
+  if apt-get install -y --no-install-recommends "$deb"; then
+    say "Đã cài Google Chrome Stable ($arch)."
+  else
+    warn "Cài Google Chrome Stable thất bại; Firefox ESR vẫn dùng được."
+  fi
+  rm -f "$deb"
+}
+install_google_chrome
 say "Ngôn ngữ và múi giờ…"
 sed -i 's/^# *\(en_US.UTF-8\)/\1/; s/^# *\(vi_VN.UTF-8\)/\1/' /etc/locale.gen
 locale-gen || warn "locale-gen lỗi (không nghiêm trọng)"
