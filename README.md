@@ -19,18 +19,17 @@ Một desktop Linux (Debian ARM64 + KDE Plasma) chạy **bên trong Android**, k
 
 ## Cài đặt từ nhánh phát triển
 
-Repository hiện private. Trong Termux:
+Repository này công khai. Trong Termux:
 
 ```bash
 pkg update -y
-pkg install -y gh
-gh auth login
-gh repo clone BaoGiaHeo/PC-Test-Linux -- --branch feature/urikami-hybrid-plasma
-cd PC-Test-Linux
+pkg install -y git
+git clone https://github.com/hatsukiurikamijp-DEV/Linux-PC-test.git
+cd Linux-PC-test
 bash install.sh --os both
 ```
 
-Nếu repository được chuyển sang public, có thể dùng `git clone` thay cho GitHub CLI. App không lưu hoặc nhúng GitHub token; với repo private, hãy đăng nhập `gh auth login` trong Termux trước khi dùng nút Cài.
+Không cần GitHub CLI hoặc GitHub token để tải mã nguồn công khai. App không lưu hoặc nhúng GitHub token.
 
 Tùy chọn:
 
