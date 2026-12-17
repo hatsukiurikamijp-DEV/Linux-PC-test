@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Static checks for Android source and build integration."""
 from pathlib import Path
+import json
 
 ROOT = Path(__file__).resolve().parents[1]
 read = lambda path: (ROOT / path).read_text(encoding="utf-8")
@@ -25,3 +26,12 @@ assert "jniLibs/arm64-v8a" in workflow
 assert "nativeLibraryDir" in read("android/app/src/main/java/com/urikami/os/LinuxRuntimeManager.kt")
 assert "KDE Plasma/X11" in readme and "not complete yet" in readme
 print("Android source integration checks passed")
+
+# Optional Linux desktop component metadata and host USB policy.
+catalog = json.loads(read("gaming/components.json"))
+category_ids = {item["id"] for item in catalog["categories"]}
+assert {"compatibility-layer", "cpu-translator", "gpu-driver", "directx-vulkan-wrapper", "windows-runtime"} <= category_ids
+assert "vcrun2022" in read("gaming/setup-gaming.sh")
+assert "dxvk" in read("gaming/setup-gaming.sh") and "vkd3d" in read("gaming/setup-gaming.sh")
+assert 'ATTRS{idVendor}=="0fd9"' in read("udev/99-urikami-streamdeck.rules")
+assert "Android USB Host" in read("streamcontroller/README.md") or "UsbManager" in read("streamcontroller/README.md")

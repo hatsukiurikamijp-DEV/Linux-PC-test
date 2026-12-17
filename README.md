@@ -31,6 +31,15 @@ The Debian base runtime and in-app shell are implemented. **The embedded KDE Pla
 
 The virtual Stream Deck provides a 5×3 key grid with editable labels and action assignments. Account sign-in is not wired yet because the identity provider still needs to be confirmed.
 
+
+### KDE and Windows compatibility components
+
+The Debian setup installs KDE Plasma packages from Debian's signed APT repositories; see [the KDE setup notes](debian/kde/README.md) and the [official KDE source archive index](https://download.kde.org/stable/plasma/). The optional Windows stack is documented in [gaming/README.md](gaming/README.md) and includes Wine, Box64, DXVK, VKD3D and Visual C++ 2022 through Winetricks. Component metadata and GPU compatibility requirements are in [gaming/components.json](gaming/components.json).
+
+These Linux-side setup scripts are optional and are **not yet launched by the Android APK's one-tap runtime UI**. Turnip drivers are not copied into PRoot because they must match the Android host GPU/driver ABI.
+
+For Elgato hardware on a full Linux PC, see [the udev rule](udev/99-urikami-streamdeck.rules). Android instead uses its USB Host permission flow; udev rules do not apply inside Android/PRoot. [StreamController notes](streamcontroller/README.md) document the separate GPL-3.0 Linux app reference.
+
 ### Requirements
 
 - ARM64 Android device (arm64-v8a).
@@ -86,6 +95,15 @@ Debianベースランタイムとアプリ内シェルは実装済みです。**
 - Stream Deck 15-Key Module（PID 0x00B9）
 
 初代モデルPID 0x0060、Stream Deck Mini、XL、Stream Deck +は、専用プロトコルが実装されるまで未対応として表示します。実機接続にはUSB OTGとAndroidのUSB権限が必要です。[Elgato公式HIDプロトコル](https://docs.elgato.com/streamdeck/hid/intro/)と[15キー機種の仕様](https://docs.elgato.com/streamdeck/hid/stream-deck-classic/)を参照してください。
+
+
+### KDEとWindows互換コンポーネント
+
+Debianセットアップは、Debianの署名付きAPTリポジトリからKDE Plasmaをインストールします。[KDEセットアップ](debian/kde/README.md)と[公式KDEソース一覧](https://download.kde.org/stable/plasma/)を参照してください。オプションのWindows環境（Wine、Box64、DXVK、VKD3D、WinetricksのVisual C++ 2022）は[gaming/README.md](gaming/README.md)と[gaming/components.json](gaming/components.json)に記載しています。
+
+これらのLinux側セットアップは任意であり、**現在のAndroid APKのワンタップ起動UIからはまだ実行されません**。TurnipドライバーはAndroidホストのGPU/ABIに依存するため、PRootへ無条件にコピーしません。
+
+フルLinux PCでElgato機器を使う場合は[udevルール](udev/99-urikami-streamdeck.rules)を参照してください。Android/PRootではudevではなくUSB Host APIの権限を使用します。[StreamControllerの説明](streamcontroller/README.md)も参照してください。
 
 ### 必要環境
 

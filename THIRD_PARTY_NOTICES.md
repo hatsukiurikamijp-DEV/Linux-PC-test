@@ -23,3 +23,13 @@ The current app implements a virtual software-key interface. It does not include
 ## DroidDeck
 
 DroidDeck is not bundled, launched, or required by the Android app. Its GPL-3.0 repository was reviewed only for general UI and architecture inspiration. No DroidDeck source code, UI artwork, or binary is included in UrikamiOS; the app's implementation and visual assets are independently authored.
+
+## Optional component installers
+
+- KDE Plasma source releases: https://download.kde.org/stable/plasma/ . UrikamiOS installs Debian binary packages from signed APT repositories rather than mixing KDE source tarballs into Bookworm.
+- GameHub component reference list: https://github.com/The412Banner/Gamehub-Components . The checked-in `gaming/components.json` is metadata only and does not redistribute GameHub CDN payloads.
+- Box64 is built from upstream release v0.4.4: https://github.com/ptitSeb/box64/releases/tag/v0.4.4
+- Winetricks is downloaded at pinned revision `f3890f670867b5ffbc3938726db45c0f7d16c8ba`: https://github.com/Winetricks/winetricks/tree/f3890f670867b5ffbc3938726db45c0f7d16c8ba . Winetricks is LGPL-2.1-or-later.
+- The uploaded StreamController 1.5.0-beta.16 archive declares GPL-3.0. It is not included or modified; see `streamcontroller/README.md`.
+- User-uploaded Box64/Turnip archives are compatibility references only. They are not bundled in the APK or repository because their binary ABIs and GPU requirements differ.
+

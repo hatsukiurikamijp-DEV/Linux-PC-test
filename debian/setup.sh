@@ -24,7 +24,7 @@ install_pkgs sudo locales procps dbus dbus-x11 xdg-utils xdg-user-dirs \
 say "Cài KDE Plasma (rút gọn, không có màn hình đăng nhập)…"
 install_pkgs plasma-desktop plasma-workspace kwin-x11 systemsettings \
   breeze breeze-icon-theme kde-cli-tools kde-config-gtk-style \
-  dolphin konsole kwrite plasma-pa kdialog
+  dolphin konsole kwrite plasma-pa kdialog kwin-wayland xwayland plasma-workspace-wayland
 say "Cài công cụ gõ tiếng Việt…"
 install_pkgs fcitx5 fcitx5-unikey fcitx5-frontend-gtk3 fcitx5-frontend-qt6
 
