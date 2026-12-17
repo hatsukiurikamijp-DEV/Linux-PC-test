@@ -20,23 +20,16 @@ UrikamiOS + MikuOS is a customizable Linux environment for Android, with two des
 The Android app no longer requires Termux, Termux:X11, DroidDeck, or a GitHub checkout at runtime.
 
 - **App-managed Debian:** On first launch, the app downloads the official Debian Bookworm ARM64 slim image directly from Docker Registry and installs it into the app-private data directory.
-- **Bundled PRoot:** The APK build workflow compiles a static Android ARM64 PRoot runtime and packages it with the app.
-- **In-app Linux console:** Start a Debian shell directly inside UrikamiOS. The Debian filesystem and process runtime are owned by the app.
+- **Bundled PRoot:** The APK build workflow compiles a static Android ARM64 PRoot executable and loader, then packages them as extracted APK native libraries. This avoids Android 10+ exec restrictions on binaries copied into the app's ordinary data directory.
+- **In-app Linux console:** A Debian shell can be started directly inside UrikamiOS for diagnostics. The planned one-tap KDE Plasma desktop session is a separate integration milestone.
 - **Stream Deck workspace:** A built-in 15-key software deck supports editable labels and actions. Long-press a key to configure it.
-- **Direct USB support:** The app uses Android USB Host APIs to connect to supported Elgato Stream Deck 15-key models without a separate app.
+- **Virtual Stream Deck:** A 15-key software deck runs inside the app. This build focuses on the virtual interface; physical USB hardware is outside the current scope.
 
 ### Current implementation status
 
-The Debian base runtime and in-app shell are implemented. **The embedded KDE Plasma graphical renderer is not complete yet**, so this build runs Linux commands in the app's console rather than presenting the full Plasma desktop inside an Activity. KDE theme assets and the existing Debian setup scripts remain in the repository for the next integration stage.
+The Debian base runtime and in-app shell are implemented. **The embedded KDE Plasma graphical renderer is not complete yet**, so the current build still exposes a diagnostic console rather than launching the full Plasma desktop with one tap. KDE theme assets and the existing Debian setup scripts remain in the repository for the next integration stage.
 
-Direct physical Stream Deck protocol support currently covers these 15-key models:
-
-- Stream Deck 2019 (PID 0x006D)
-- Stream Deck Mk.2 (PID 0x0080)
-- Stream Deck Mk.2 Scissor (PID 0x00A5)
-- Stream Deck 15-Key Module (PID 0x00B9)
-
-The first-generation PID 0x0060, Stream Deck Mini, XL and Stream Deck + are detected only as unsupported models until their specific protocols are implemented. USB OTG and Android's USB permission prompt are required. See the [official Elgato HID protocol](https://docs.elgato.com/streamdeck/hid/intro/) and [15-key device reference](https://docs.elgato.com/streamdeck/hid/stream-deck-classic/).
+The virtual Stream Deck provides a 5×3 key grid with editable labels and action assignments. Account sign-in is not wired yet because the identity provider still needs to be confirmed.
 
 ### Requirements
 

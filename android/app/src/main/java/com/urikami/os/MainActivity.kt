@@ -2,14 +2,10 @@ package com.urikami.os
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.hardware.usb.UsbDevice
 import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
@@ -26,13 +22,11 @@ import android.widget.Toast
 
 class MainActivity : Activity() {
     private lateinit var root: LinearLayout
-    private var receiverRegistered = false
     private var page = "linux"
     private var runtimeBusy = false
     private var runtimeStatus = "Chưa cài Debian Runtime."
     private var runtimeProgress: Int? = null
     private var runtimeError: String? = null
-    private val deck = StreamDeckController()
     private val prefs by lazy { getSharedPreferences("urikami", MODE_PRIVATE) }
 
     private val amber = Color.rgb(255, 176, 0)
@@ -41,24 +35,9 @@ class MainActivity : Activity() {
     private val panel = Color.rgb(29, 33, 41)
     private val white = Color.rgb(242, 244, 248)
     private val muted = Color.rgb(160, 169, 181)
-    private val usbAction: String get() = "$packageName.USB_PERMISSION"
-
-    private val usbReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != usbAction) return
-            val granted = intent.getBooleanExtra(android.hardware.usb.UsbManager.EXTRA_PERMISSION_GRANTED, false)
-            val device = usbDevice(intent)
-            if (granted && device != null) connectDeck(device)
-            else {
-                toast("Chưa được cấp quyền USB cho Stream Deck.")
-                render()
-            }
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        registerUsbReceiver()
         render()
         if (LinuxRuntimeManager.isSupportedDevice() && !LinuxRuntimeManager.isInstalled(this)) {
             startRuntimeInstall()
@@ -70,31 +49,12 @@ class MainActivity : Activity() {
         if (::root.isInitialized) render()
     }
 
-    override fun onDestroy() {
-        if (receiverRegistered) {
-            try { unregisterReceiver(usbReceiver) } catch (_: IllegalArgumentException) { }
-            receiverRegistered = false
-        }
-        deck.disconnect()
-        super.onDestroy()
-    }
-
     private fun registerUsbReceiver() {
         if (receiverRegistered) return
         val filter = IntentFilter(usbAction)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(usbReceiver, filter)
-        }
-        receiverRegistered = true
-    }
-
-    @Suppress("DEPRECATION")
-    private fun usbDevice(intent: Intent): UsbDevice? =
-        intent.getParcelableExtra(android.hardware.usb.UsbManager.EXTRA_DEVICE)
-
     private fun render() {
         val scroll = ScrollView(this)
         root = LinearLayout(this).apply {
@@ -172,41 +132,9 @@ class MainActivity : Activity() {
     }
 
     private fun renderDeck() {
-        val hardware = card("Kết nối Stream Deck thật qua USB")
-        val devices = UsbDevices.streamDeckDevices(this)
-        if (devices.isEmpty()) {
-            hardware.addView(text(
-                "Chưa phát hiện Elgato Stream Deck. Kết nối thiết bị bằng USB OTG rồi nhấn Quét USB.",
-                13f, muted
-            ))
-        } else {
-            devices.forEach { device ->
-                hardware.addView(text(deck.modelName(device), 14f, teal, true))
-                hardware.addView(text(UsbDevices.identity(device), 12f, muted))
-                if (deck.isSupported(device)) {
-                    button(hardware, if (UsbDevices.hasPermission(this, device))
-                        "Kết nối Stream Deck trực tiếp" else "Cấp quyền và kết nối USB", teal) {
-                        if (UsbDevices.hasPermission(this, device)) connectDeck(device)
-                        else UsbDevices.requestPermission(this, device, usbAction)
-                    }
-                } else {
-                    hardware.addView(text(
-                        "Model này chưa nằm trong driver HID 15 phím hiện tại. Giao diện software vẫn dùng được.",
-                        12f, muted
-                    ))
-                }
-            }
-        }
-        button(hardware, "Quét USB", Color.DKGRAY) { render() }
-        hardware.addView(text(
-            "Driver vật lý hiện hỗ trợ Stream Deck 2019 / Mk.2 / Mk.2 Scissor / 15-Key Module. " +
-                "Stream Deck đời đầu PID 0060, Mini, XL và Stream Deck + cần driver riêng.",
-            11f, muted
-        ))
-
         val software = card("Urikami Stream Deck · 15 phím")
         software.addView(text(
-            "Đây là Stream Deck software tích hợp trong UrikamiOS. Chạm để chạy hành động; nhấn giữ để đổi tên và gán tác vụ.",
+            "Bàn phím Stream Deck ảo chạy ngay trong UrikamiOS. Chạm để chạy tác vụ; nhấn giữ để đổi tên và gán hành động.",
             12f, muted
         ))
         for (rowIndex in 0 until 3) {
@@ -220,37 +148,30 @@ class MainActivity : Activity() {
                     text = deckLabel(index)
                     isAllCaps = false
                     textSize = 10f
-                    setTextColor(Color.WHITE)
+                    setTextColor(if (index == 0) Color.BLACK else Color.WHITE)
                     minHeight = dp(62)
-                    background = rounded(if (index == 0) amber else if (index == 1) teal else Color.rgb(54, 61, 73), 9)
+                    background = rounded(
+                        when (index) {
+                            0 -> amber
+                            1 -> teal
+                            else -> Color.rgb(54, 61, 73)
+                        }, 10
+                    )
                     setOnClickListener { runDeckAction(index) }
                     setOnLongClickListener { editDeckKey(index); true }
                 }
-                row.addView(key, LinearLayout.LayoutParams(0, dp(72), 1f).apply {
-                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                row.addView(key, LinearLayout.LayoutParams(0, dp(76), 1f).apply {
+                    setMargins(dp(3), dp(3), dp(3), dp(3))
                 })
             }
             software.addView(row)
         }
-        button(software, "Làm mới màn hình phím trên Stream Deck", teal, true) {
-            deck.updateAllKeys((0 until 15).map { deckLabel(it) })
-            toast("Đã gửi lại hình phím cho Stream Deck đang kết nối.")
-        }
-    }
 
-    private fun connectDeck(device: UsbDevice) {
-        Thread {
-            val error = deck.connect(this, device) { index, pressed ->
-                if (pressed) runOnUiThread { runDeckAction(index) }
-            }
-            runOnUiThread {
-                if (error == null) {
-                    deck.updateAllKeys((0 until 15).map { deckLabel(it) })
-                    toast("Stream Deck đã kết nối trực tiếp với UrikamiOS.")
-                } else toast(error)
-                render()
-            }
-        }.start()
+        val account = card("Tài khoản Stream")
+        account.addView(text(
+            "Chưa kết nối tài khoản. Phần đăng nhập sẽ được nối sau khi xác định đúng nhà cung cấp tài khoản.",
+            12f, muted
+        ))
     }
 
     private fun startRuntimeInstall() {
@@ -349,7 +270,6 @@ class MainActivity : Activity() {
                     .putString("deck_label_$index", name)
                     .putString("deck_action_$index", values[spinner.selectedItemPosition])
                     .apply()
-                deck.updateKeyImage(index, name)
                 render()
             }
             .setNegativeButton("Hủy", null)

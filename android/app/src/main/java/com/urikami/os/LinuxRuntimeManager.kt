@@ -31,7 +31,8 @@ object LinuxRuntimeManager {
 
     fun isInstalled(context: Context): Boolean {
         val root = rootfs(context)
-        return proot(context).canExecute() &&
+        return proot(context).isFile && proot(context).canExecute() &&
+            prootLoader(context).isFile && prootLoader(context).canExecute() &&
             File(root, "etc/debian_version").isFile &&
             File(root, "bin/bash").exists()
     }
@@ -126,7 +127,7 @@ object LinuxRuntimeManager {
             .directory(context.filesDir)
             .redirectErrorStream(true)
             .apply {
-                environment()["PROOT_LOADER"] = File(context.filesDir, "runtime/libexec/proot/loader").absolutePath
+                environment()["PROOT_LOADER"] = prootLoader(context).absolutePath
                 environment()["PROOT_NO_SECCOMP"] = "1"
                 environment()["PROOT_TMP_DIR"] = File(context.cacheDir, "proot-tmp").apply { mkdirs() }.absolutePath
             }
@@ -134,27 +135,23 @@ object LinuxRuntimeManager {
     }
 
     private fun rootfs(context: Context) = File(context.filesDir, "linux/debian")
-    private fun proot(context: Context) = File(context.filesDir, "runtime/bin/proot")
+
+    // Android 10+ denies execve() for binaries copied into app data on modern target SDKs.
+    // APK jniLibs are extracted into nativeLibraryDir with executable permissions.
+    private fun proot(context: Context) =
+        File(context.applicationInfo.nativeLibraryDir, "libproot.so")
+
+    private fun prootLoader(context: Context) =
+        File(context.applicationInfo.nativeLibraryDir, "libproot-loader.so")
 
     private fun installProot(context: Context) {
-        val dir = File(context.filesDir, "runtime")
-        val bin = File(dir, "bin")
-        val loaderDir = File(dir, "libexec/proot")
-        if (!bin.exists() && !bin.mkdirs()) throw IOException("Không tạo được thư mục PRoot.")
-        if (!loaderDir.exists() && !loaderDir.mkdirs()) throw IOException("Không tạo được thư mục loader.")
-        copyAsset(context, "runtime/aarch64/proot", File(bin, "proot"))
-        copyAsset(context, "runtime/aarch64/loader", File(loaderDir, "loader"))
-        runCatching { copyAsset(context, "runtime/aarch64/loader32", File(loaderDir, "loader32")) }
-        if (!File(bin, "proot").setExecutable(true, true)) throw IOException("Không đặt được quyền chạy cho PRoot.")
-        File(loaderDir, "loader").setExecutable(true, true)
-        File(loaderDir, "loader32").takeIf { it.exists() }?.setExecutable(true, true)
-    }
-
-    private fun copyAsset(context: Context, name: String, target: File) {
-        if (target.isFile && target.length() > 0L) return
-        target.parentFile?.mkdirs()
-        context.assets.open(name).use { input ->
-            FileOutputStream(target).use { output -> input.copyTo(output) }
+        val executable = proot(context)
+        val loader = prootLoader(context)
+        if (!executable.isFile || !executable.canExecute()) {
+            throw IOException("PRoot không có quyền thực thi trong APK nativeLibraryDir. Hãy cài lại APK mới.")
+        }
+        if (!loader.isFile || !loader.canExecute()) {
+            throw IOException("PRoot loader không có trong APK nativeLibraryDir. Hãy cài lại APK mới.")
         }
     }
 

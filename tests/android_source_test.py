@@ -21,5 +21,7 @@ assert "commons-compress" in gradle
 assert "ndk;28.2.13676358" in workflow
 assert "Build static Android PRoot runtime" in workflow
 assert "assets/runtime/aarch64" in workflow
+assert "jniLibs/arm64-v8a" in workflow
+assert "nativeLibraryDir" in read("android/app/src/main/java/com/urikami/os/LinuxRuntimeManager.kt")
 assert "KDE Plasma/X11" in readme and "not complete yet" in readme
 print("Android source integration checks passed")

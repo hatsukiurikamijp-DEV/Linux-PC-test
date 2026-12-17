@@ -11,19 +11,18 @@ manifest = read("android/app/src/main/AndroidManifest.xml")
 activity = read("android/app/src/main/java/com/urikami/os/MainActivity.kt")
 runtime = read("android/app/src/main/java/com/urikami/os/LinuxRuntimeManager.kt")
 terminal = read("android/app/src/main/java/com/urikami/os/LinuxTerminalActivity.kt")
-usb = read("android/app/src/main/java/com/urikami/os/UsbDevices.kt")
-deck = read("android/app/src/main/java/com/urikami/os/StreamDeckController.kt")
 
 checks = {
     "app does not request Termux RUN_COMMAND permission": "com.termux.permission.RUN_COMMAND" not in manifest,
     "app-owned Debian image is pulled from Docker Registry": "registry-1.docker.io" in runtime,
     "runtime supports ARM64 image selection": 'optString("architecture") == "arm64"' in runtime,
-    "Linux process launches from app-owned PRoot": "ProcessBuilder(command)" in runtime and "PROOT_LOADER" in runtime,
+    "PRoot executable is read from APK native libraries": "nativeLibraryDir" in runtime and '"libproot.so"' in runtime,
+    "PRoot loader is read from APK native libraries": '"libproot-loader.so"' in runtime and "prootLoader(context)" in runtime,
+    "Linux process launches with APK-bundled PRoot": "ProcessBuilder(command)" in runtime and "PROOT_LOADER" in runtime,
     "Linux console is an internal Activity": 'android:name=".LinuxTerminalActivity"' in manifest,
     "main app has internal Linux and Stream Deck pages": '"linux"' in activity and '"deck"' in activity,
-    "USB Stream Deck access is requested from Android": "requestPermission" in usb,
-    "supported Elgato model IDs are restricted": all(pid in deck for pid in ("0x006d", "0x0080", "0x00a5", "0x00b9")),
-    "15-key image report is implemented": "packet[1] = 0x07" in deck and "REPORT_SIZE = 1024" in deck,
+    "Stream Deck page is virtual-only": "Urikami Stream Deck · 15 phím" in activity and "Kết nối Stream Deck thật" not in activity,
+    "virtual Stream Deck contains 15 software keys": "for (rowIndex in 0 until 3)" in activity and "for (column in 0 until 5)" in activity,
     "interactive console sends commands to in-app shell": "writer?.apply" in terminal,
 }
 for label, ok in checks.items():

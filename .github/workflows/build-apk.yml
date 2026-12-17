@@ -75,16 +75,21 @@ jobs:
             -o "$RUNNER_TEMP/proot-static.tar.gz"
           tar -xzf "$RUNNER_TEMP/proot-static.tar.gz" --strip-components=1 -C "$SOURCE_DIR"
           ASSET_DIR="$GITHUB_WORKSPACE/android/app/src/main/assets/runtime/aarch64"
-          mkdir -p "$ASSET_DIR" "$GITHUB_WORKSPACE/android/app/src/main/assets/licenses"
+          JNI_DIR="$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$ASSET_DIR" "$JNI_DIR" "$GITHUB_WORKSPACE/android/app/src/main/assets/licenses"
           NDK="$ANDROID_HOME/ndk/28.2.13676358" \
             OUT="$RUNNER_TEMP/proot-build" \
             REPO_ARTIFACT_DIR="$ASSET_DIR" \
             bash "$SOURCE_DIR/tools/build-static-aarch64.sh"
+          # Android 10+ blocks execve() from app data for modern target SDKs.
+          # Ship the standalone executable and loader as extracted APK native libraries.
+          install -m 0755 "$ASSET_DIR/proot" "$JNI_DIR/libproot.so"
+          install -m 0755 "$ASSET_DIR/loader" "$JNI_DIR/libproot-loader.so"
           cp "$SOURCE_DIR/COPYING" \
             "$GITHUB_WORKSPACE/android/app/src/main/assets/licenses/PROOT-COPYING"
-          test -x "$ASSET_DIR/proot"
-          test -s "$ASSET_DIR/loader"
-          readelf -h "$ASSET_DIR/proot" > "$RUNNER_TEMP/proot-elf.txt"
+          test -x "$JNI_DIR/libproot.so"
+          test -x "$JNI_DIR/libproot-loader.so"
+          readelf -h "$JNI_DIR/libproot.so" > "$RUNNER_TEMP/proot-elf.txt"
           grep -q "AArch64" "$RUNNER_TEMP/proot-elf.txt"
 
       - name: Install Gradle

@@ -10,16 +10,16 @@ The APK build compiles and redistributes PRoot from the following pinned source 
 - License: GNU General Public License, version 2 (GPL-2.0), as supplied in the upstream COPYING file.
 - Build script: tools/build-static-aarch64.sh in that source tree.
 
-The workflow copies the upstream COPYING file into the APK at assets/licenses/PROOT-COPYING. The PRoot program is distributed under its upstream license; no warranty is provided by this project for that component.
+The workflow copies the upstream COPYING file into the APK at assets/licenses/PROOT-COPYING. The PRoot executable and loader are packaged under the APK native-library directory so Android can execute them on modern API levels. The PRoot program is distributed under its upstream license; no warranty is provided by this project for that component.
 
 ## Debian
 
 The app downloads the official Debian Bookworm slim ARM64 OCI image from Docker Registry at runtime. Debian packages and files retain their respective Debian and upstream licenses. The root filesystem is stored in the app-private directory and is not embedded in the APK.
 
-## Elgato Stream Deck
+## Stream Deck interface
 
-The direct USB implementation follows the publicly documented Elgato Stream Deck HID protocol. UrikamiOS is an independent project and is not affiliated with or endorsed by Elgato.
+The current app implements a virtual software-key interface. It does not include an Elgato hardware driver and is not affiliated with or endorsed by Elgato.
 
 ## DroidDeck
 
-DroidDeck is not bundled, launched, or required by the Android app. No DroidDeck source code or binary is included.
+DroidDeck is not bundled, launched, or required by the Android app. Its GPL-3.0 repository was reviewed only for general UI and architecture inspiration. No DroidDeck source code, UI artwork, or binary is included in UrikamiOS; the app's implementation and visual assets are independently authored.
