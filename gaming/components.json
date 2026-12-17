@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "name": "GameHub Components",
+    "repository": "https://github.com/The412Banner/Gamehub-Components",
+    "file": "component_list.txt",
+    "snapshotGeneratedUtc": "2026-02-08",
+    "note": "Reference snapshot only. Third-party CDN archives are not extracted automatically."
+  },
+  "policy": {
+    "requireArchitectureAndGpuMatch": true,
+    "cpuTranslatorsAreAlternatives": true,
+    "doNotInjectHostDriversIntoGuestRootfs": true,
+    "rejectArchivesWithoutVerifiedCompatibility": true
+  },
+  "categories": [
+    {
+      "id": "compatibility-layer",
+      "title": "Compatibility Layer",
+      "components": [
+        {
+          "id": "wine",
+          "name": "Wine x86_64",
+          "role": "Windows compatibility layer",
+          "gameHubName": "Wine",
+          "gameHubUrl": "https://zlyer-cdn-comps-en.bigeyes.com/ux-landscape/pc_zst/8c43/45/06/Wine.tzst",
+          "installation": "Experimental setup downloads an amd64 Wine build and runs it through Box64.",
+          "status": "experimental-setup"
+        }
+      ]
+    },
+    {
+      "id": "cpu-translator",
+      "title": "CPU Translator",
+      "mutuallyExclusive": true,
+      "components": [
+        {
+          "id": "box64",
+          "name": "Box64",
+          "version": "v0.4.4",
+          "upstreamRelease": "https://github.com/ptitSeb/box64/releases/tag/v0.4.4",
+          "gameHubName": "Box64-0.39",
+          "gameHubUrl": "https://zlyer-cdn-comps-en.bigeyes.com/ux-landscape/pc_zst/30a7/c5/21/30a7c5210e11f084430195a3a679e1e5.tzst",
+          "installation": "Built from upstream source for Debian ARM64; the uploaded Android-linker binary is not used in the glibc rootfs.",
+          "status": "selected"
+        },
+        {
+          "id": "fex",
+          "name": "FEX",
+          "gameHubName": "Fex-20260103",
+          "gameHubUrl": "https://zlyer-cdn-comps-en.bigeyes.com/ux-landscape/pc_zst/ca83/77/9f/ca83779fa610be7ba0f19e6b305a0e8b.tzst",
+          "installation": "Alternative CPU translator; not installed alongside Box64.",
+          "status": "catalog-only"
+        }
+      ]
+    },
+    {
+      "id": "gpu-driver",
+      "title": "GPU Driver",
+      "components": [
+        {
+          "id": "turnip-gamehub",
+          "name": "Turnip",
+          "gameHubName": "turnip_v26.1.0_b2",
+          "gameHubUrl": "https://zlyer-cdn-comps-en.bigeyes.com/ux-landscape/pc_zst/b8f9/8f/ce/b8f98fce654e728e73b1cd3730dc0532.tzst",
+          "gpuFamily": "Qualcomm Adreno",
+          "installation": "Requires exact Adreno generation and host graphics integration.",
+          "status": "manual-hardware-validation"
+        },
+        {
+          "id": "turnip-mainline-v32-upload",
+          "name": "Mainline Turnip V32 (uploaded archive)",
+          "archive": "mainline-turnip-V32.zip",
+          "target": "Android host",
+          "minimumAndroidApi": 34,
+          "library": "libvulkan_freedreno.so",
+          "status": "not-integrated",
+          "reason": "Android Vulkan loader/vendor-driver integration is not exposed to this unprivileged app."
+        },
+        {
+          "id": "turnip-a8xx-upload",
+          "name": "Turnip v27 A8xx Linux (uploaded archive)",
+          "archive": "Turnip-v27.0.0-20261217-r2-A8xx-Linux.zip",
+          "target": "Linux glibc",
+          "gpuFamily": "Qualcomm Adreno 8xx / Snapdragon 8 Elite family only",
+          "minimumGlibc": "2.38",
+          "status": "incompatible-with-current-bookworm-rootfs",
+          "reason": "Current Debian Bookworm rootfs is below the archive's declared glibc minimum; do not install on other GPUs."
+        }
+      ]
+    },
+    {
+      "id": "directx-vulkan-wrapper",
+      "title": "DirectX / Vulkan Wrapper",
+      "components": [
+        {
+          "id": "dxvk",
+          "name": "DXVK",
+          "gameHubName": "dxvk-2.7.1",
+          "gameHubUrl": "https://zlyer-cdn-comps-en.bigeyes.com/ux-landscape/pc_zst/423c/f5/98/423cf59811d7228cd5fbd545d622bd69.tzst",
+          "installation": "Installed in the Wine prefix through the pinned Winetricks dxvk verb.",
+          "status": "experimental-setup"
+        },
+        {
+          "id": "vkd3d-proton",
+          "name": "VKD3D-Proton",
+          "gameHubName": "vkd3d-proton-3.0b",
+          "gameHubUrl": "https://zlyer-cdn-comps-en.bigeyes.com/ux-landscape/pc_zst/53df/43/b4/53df43b4a543dad5b0e4b892954d66a9.tzst",
+          "installation": "D3D12-to-Vulkan translation; setup uses Winetricks vkd3d.",
+          "status": "experimental-setup"
+        }
+      ]
+    },
+    {
+      "id": "windows-runtime",
+      "title": "Windows Runtime",
+      "components": [
+        {
+          "id": "vcrun2022",
+          "name": "Microsoft Visual C++ 2015–2022 Redistributable",
+          "winetricksVerb": "vcrun2022",
+          "upstream": "https://github.com/Winetricks/winetricks",
+          "gameHubCatalogEntry": false,
+          "status": "experimental-setup"
+        }
+      ]
+    }
+  ]
+}
