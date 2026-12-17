@@ -1,0 +1,11 @@
+{
+  "KPlugin": {
+    "Id": "org.mikuos.os",
+    "Name": "MikuOS",
+    "Description": "Giao diện tông xanh ngọc và hồng, phong cách Vocaloid",
+    "Authors": [{ "Name": "UrikamiOS" }],
+    "Version": "1.0",
+    "License": "GPL-2.0+"
+  },
+  "KPackageStructure": "Plasma/LookAndFeel"
+}

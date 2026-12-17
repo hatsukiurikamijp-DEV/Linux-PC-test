@@ -1,0 +1,4 @@
+{
+  "KPlugin": {"Id":"MikuOS","Name":"MikuOS Teal","Authors":[{"Name":"UrikamiOS"}],"License":"CC0-1.0"},
+  "KPackageStructure":"Wallpaper/Images"
+}
