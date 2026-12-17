@@ -255,7 +255,7 @@ class MainActivity : Activity() {
     }
 
     private fun renderDeck() {
-        val deck = card("VIRTUAL STREAM DECK", "15 customizable keys · 5 × 3 layout", teal)
+        val deck = card("Urikami Stream Deck · 15 phím", "Virtual keys · 5 × 3 layout", teal)
         deck.addView(text(
             "Tap a key to run its action. Press and hold to edit its label and action.",
             11f, muted
@@ -594,18 +594,21 @@ class MainActivity : Activity() {
     }
 
     private fun animateCards() {
-        for (index in 0 until root.childCount) {
-            val child = root.getChildAt(index)
-            if (child === root.getChildAt(0) || child.height == 0) continue
-            child.alpha = 0f
-            child.translationY = dp(10).toFloat()
-            child.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setStartDelay((index * 28L).coerceAtMost(180L))
-                .setDuration(260)
-                .setInterpolator(DecelerateInterpolator())
-                .start()
+        val host = root
+        host.post {
+            for (index in 0 until host.childCount) {
+                val child = host.getChildAt(index)
+                if (index == 0 || child.height == 0) continue
+                child.alpha = 0f
+                child.translationY = dp(10).toFloat()
+                child.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setStartDelay((index * 28L).coerceAtMost(180L))
+                    .setDuration(260)
+                    .setInterpolator(DecelerateInterpolator())
+                    .start()
+            }
         }
     }
 
