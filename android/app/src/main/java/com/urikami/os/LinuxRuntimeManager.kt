@@ -170,15 +170,14 @@ object LinuxRuntimeManager {
             "-b", "/dev", "-b", "/proc",
             "-b", "${scriptFile.absolutePath}:$guestScript",
             "-b", "${resolverFile.absolutePath}:/tmp/urikami-resolv.conf",
-            "-w", "/root",
-            "/usr/bin/env", "-i", "HOME=/root", "USER=root", "LOGNAME=root",
+            "/usr/bin/env", "-i", "HOME=/root", "PWD=/root", "USER=root", "LOGNAME=root",
             "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
             "LANG=C.UTF-8", "TERM=xterm-256color", "DEBIAN_FRONTEND=noninteractive",
-            "/bin/bash", "-lc",
-            "cp /tmp/urikami-resolv.conf /etc/resolv.conf 2>/dev/null || { rm -f /etc/resolv.conf; cp /tmp/urikami-resolv.conf /etc/resolv.conf; }; exec /bin/bash $guestScript"
+            "/bin/bash", "--noprofile", "--norc", "-c",
+            "cp /tmp/urikami-resolv.conf /etc/resolv.conf 2>/dev/null || { rm -f /etc/resolv.conf; cp /tmp/urikami-resolv.conf /etc/resolv.conf; }; exec /bin/bash --noprofile --norc $guestScript"
         )
         return ProcessBuilder(command)
-            .directory(context.filesDir)
+            .directory(guestWorkingDirectory(context))
             .redirectErrorStream(true)
             .apply {
                 environment()["PROOT_LOADER"] = prootLoader(context).absolutePath
@@ -218,13 +217,12 @@ object LinuxRuntimeManager {
             "-r", rootfs(context).absolutePath,
             "-b", "/dev", "-b", "/proc",
             "-b", "${scriptFile.absolutePath}:$guestScript",
-            "-w", "/root",
-            "/usr/bin/env", "-i", "HOME=/root", "USER=root", "LOGNAME=root",
+            "/usr/bin/env", "-i", "HOME=/root", "PWD=/root", "USER=root", "LOGNAME=root",
             "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
             "LANG=C.UTF-8", "TERM=xterm-256color", "/bin/bash", guestScript
         )
         return ProcessBuilder(command)
-            .directory(context.filesDir)
+            .directory(guestWorkingDirectory(context))
             .redirectErrorStream(true)
             .apply {
                 environment()["PROOT_LOADER"] = prootLoader(context).absolutePath
@@ -239,13 +237,13 @@ object LinuxRuntimeManager {
         val root = rootfs(context).absolutePath
         val command = mutableListOf(
             proot(context).absolutePath, "--link2symlink", "--kill-on-exit", "-0",
-            "-r", root, "-b", "/dev", "-b", "/proc", "-w", "/root",
-            "/usr/bin/env", "-i", "HOME=/root", "USER=root", "LOGNAME=root",
+            "-r", root, "-b", "/dev", "-b", "/proc"
+            "/usr/bin/env", "-i", "HOME=/root", "PWD=/root", "USER=root", "LOGNAME=root",
             "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
             "LANG=C.UTF-8", "TERM=xterm-256color", "/bin/bash", "--login"
         )
         return ProcessBuilder(command)
-            .directory(context.filesDir)
+            .directory(guestWorkingDirectory(context))
             .redirectErrorStream(true)
             .apply {
                 environment()["PROOT_LOADER"] = prootLoader(context).absolutePath
@@ -256,6 +254,18 @@ object LinuxRuntimeManager {
     }
 
     private fun rootfs(context: Context) = File(context.filesDir, "linux/debian")
+
+    /** Use a real directory inside the guest rootfs as the host process cwd.
+     * This avoids inheriting Android app storage as a virtual cwd in PRoot,
+     * which can make guest shells fail while resolving getcwd().
+     */
+    private fun guestWorkingDirectory(context: Context): File {
+        val directory = File(rootfs(context), "root")
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw IOException("Không tạo được thư mục làm việc /root trong Debian.")
+        }
+        return directory
+    }
 
     // Android 10+ denies execve() for binaries copied into app data on modern target SDKs.
     // APK jniLibs are extracted into nativeLibraryDir with executable permissions.

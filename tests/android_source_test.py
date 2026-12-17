@@ -57,3 +57,11 @@ assert read("android/app/src/main/assets/installers/install-kde.sh") == read("de
 assert read("android/app/src/main/assets/installers/start-kde-desktop.sh") == read("debian/kde/start-desktop.sh")
 assert read("android/app/src/main/assets/installers/setup-gaming.sh") == read("gaming/setup-gaming.sh")
 assert "scriptFile.parentFile" in read("android/app/src/main/java/com/urikami/os/LinuxRuntimeManager.kt")
+
+# Regression checks for Android PRoot working directory and Windows installer dependencies.
+runtime = read("android/app/src/main/java/com/urikami/os/LinuxRuntimeManager.kt")
+gaming = read("gaming/setup-gaming.sh")
+assert runtime.count(".directory(guestWorkingDirectory(context))") == 3
+assert runtime.count('"PWD=/root"') == 3
+assert '"--noprofile", "--norc", "-c"' in runtime
+assert gaming.index("apt-get install -y --no-install-recommends ca-certificates curl wget git") < gaming.index("command -v git >/dev/null")

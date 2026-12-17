@@ -17,11 +17,11 @@ die()  { printf '\033[1;31m[error]\033[0m %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "Run as root inside Debian."
 [ "$(dpkg --print-architecture)" = "arm64" ] || die "This profile targets Debian ARM64."
 id "$USER_NAME" >/dev/null 2>&1 || die "Linux user does not exist: $USER_NAME"
-command -v git >/dev/null 2>&1 || die "git is required."
 
 say "Installing build tools and Windows component helpers…"
 apt-get update
 apt-get install -y --no-install-recommends ca-certificates curl wget git cmake build-essential python3 xz-utils zstd winbind cabextract unzip p7zip-full util-linux
+command -v git >/dev/null 2>&1 || die "git could not be installed; check Debian package sources and network access."
 
 if ! command -v box64 >/dev/null 2>&1; then
   say "Building upstream Box64 ${BOX64_TAG} for Debian ARM64…"
