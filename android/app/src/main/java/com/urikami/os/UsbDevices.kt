@@ -7,25 +7,17 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
 
-/**
- * Android USB Host inspection for HID peripherals.
- * Provides device discovery and Android permission handshake. Stream Deck
- * button/LCD reports still require a per-model protocol implementation.
- */
+/** Android USB Host discovery and permission handling for Elgato hardware. */
 object UsbDevices {
     const val STREAM_DECK_VENDOR_ID = 0x0fd9
 
     fun manager(context: Context): UsbManager =
         context.getSystemService(Context.USB_SERVICE) as UsbManager
 
-    fun hidDevices(context: Context): List<UsbDevice> =
-        manager(context).deviceList.values.filter { device ->
-            device.vendorId == STREAM_DECK_VENDOR_ID ||
-                device.deviceClass == 3 ||
-                (0 until device.interfaceCount).any {
-                    device.getInterface(it).interfaceClass == 3
-                }
-        }.sortedWith(compareByDescending<UsbDevice> { isStreamDeck(it) }.thenBy { it.deviceId })
+    fun streamDeckDevices(context: Context): List<UsbDevice> =
+        manager(context).deviceList.values
+            .filter { it.vendorId == STREAM_DECK_VENDOR_ID }
+            .sortedBy { it.productId }
 
     fun isStreamDeck(device: UsbDevice): Boolean =
         device.vendorId == STREAM_DECK_VENDOR_ID
@@ -41,11 +33,11 @@ object UsbDevices {
             if (Build.VERSION.SDK_INT >= 21) device.productName.orEmpty() else ""
         } catch (_: SecurityException) { "" }
         return listOf(vendor, product).filter { it.isNotBlank() }
-            .joinToString(" ").ifBlank { device.deviceName }
+            .joinToString(" ").ifBlank { "Elgato Stream Deck" }
     }
 
     fun identity(device: UsbDevice): String =
-        "VID:%04X PID:%04X · deviceId:%d".format(device.vendorId, device.productId, device.deviceId)
+        "VID:%04X PID:%04X · USB #%d".format(device.vendorId, device.productId, device.deviceId)
 
     fun requestPermission(context: Context, device: UsbDevice, action: String) {
         val mutableFlag = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0

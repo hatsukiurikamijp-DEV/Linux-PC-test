@@ -1,6 +1,6 @@
 # UrikamiOS + MikuOS
 
-**A customizable Linux desktop environment running inside Android. / Android上で動作する、カスタマイズ可能なLinuxデスクトップ環境です。**
+**An Android-integrated Debian environment and Stream Deck workspace. / Androidに統合されたDebian環境とStream Deckワークスペース。**
 
 [English](#english) | [日本語](#日本語)
 
@@ -8,206 +8,116 @@
 
 ## English
 
-UrikamiOS + MikuOS provides a Debian ARM64 environment with KDE Plasma inside Android, without requiring root access. It includes two switchable desktop themes:
+UrikamiOS + MikuOS is a customizable Linux environment for Android, with two desktop identities:
 
 | | UrikamiOS | MikuOS |
 |---|---|---|
-| Style | Bottom panel, left-side Start menu, system tray and clock | Centered floating dock and waveform-inspired Start button |
-| Colors | Amber on a dark background | Teal and pink |
-| Desktop | Customized KDE Plasma | Customized KDE Plasma |
+| Style | Amber / dark, classic bottom-panel layout | Teal / pink, centered floating dock |
+| Desktop theme | KDE Plasma customization assets | KDE Plasma customization assets |
 
-> **Important:** This project does not replace Android or run as a full hardware-controlling virtual machine. Android retains control of the kernel and hardware. Linux runs through Termux and proot-distro, with graphics displayed through Termux:X11.
+### Android app architecture
+
+The Android app no longer requires Termux, Termux:X11, DroidDeck, or a GitHub checkout at runtime.
+
+- **App-managed Debian:** On first launch, the app downloads the official Debian Bookworm ARM64 slim image directly from Docker Registry and installs it into the app-private data directory.
+- **Bundled PRoot:** The APK build workflow compiles a static Android ARM64 PRoot runtime and packages it with the app.
+- **In-app Linux console:** Start a Debian shell directly inside UrikamiOS. The Debian filesystem and process runtime are owned by the app.
+- **Stream Deck workspace:** A built-in 15-key software deck supports editable labels and actions. Long-press a key to configure it.
+- **Direct USB support:** The app uses Android USB Host APIs to connect to supported Elgato Stream Deck 15-key models without a separate app.
+
+### Current implementation status
+
+The Debian base runtime and in-app shell are implemented. **The embedded KDE Plasma graphical renderer is not complete yet**, so this build runs Linux commands in the app's console rather than presenting the full Plasma desktop inside an Activity. KDE theme assets and the existing Debian setup scripts remain in the repository for the next integration stage.
+
+Direct physical Stream Deck protocol support currently covers these 15-key models:
+
+- Stream Deck 2019 (PID 0x006D)
+- Stream Deck Mk.2 (PID 0x0080)
+- Stream Deck Mk.2 Scissor (PID 0x00A5)
+- Stream Deck 15-Key Module (PID 0x00B9)
+
+The first-generation PID 0x0060, Stream Deck Mini, XL and Stream Deck + are detected only as unsupported models until their specific protocols are implemented. USB OTG and Android's USB permission prompt are required. See the [official Elgato HID protocol](https://docs.elgato.com/streamdeck/hid/intro/) and [15-key device reference](https://docs.elgato.com/streamdeck/hid/stream-deck-classic/).
 
 ### Requirements
 
-- ARM64 Android device; 6 GB RAM and 8 GB free storage or more are recommended.
-- The Debian desktop setup preinstalls **Google Chrome Stable** and **Firefox ESR**.
-- Termux installed from [F-Droid](https://f-droid.org/packages/com.termux/) or its [official GitHub releases](https://github.com/termux/termux-app/releases). Do not use the Google Play build.
-- The separate **Termux:X11 Android APK** from [official releases](https://github.com/termux/termux-x11/releases). The installer installs the `termux-x11-nightly` companion package inside Termux.
-- A Bluetooth or USB keyboard and mouse are recommended for desktop use.
+- ARM64 Android device (arm64-v8a).
+- Internet access for the first Debian runtime download.
+- USB OTG for physical Stream Deck hardware.
+- Enough free storage for the Debian root filesystem and any Linux packages installed later.
 
-### Installation
+### Build
 
-In Termux, run:
+The GitHub Actions workflow installs Android SDK and NDK, builds the static ARM64 PRoot binary and loader from pinned upstream source, runs repository smoke tests, builds the debug APK and uploads it as an Actions artifact.
 
-```bash
-pkg update -y
-pkg install -y git
-git clone https://github.com/hatsukiurikamijp-DEV/Linux-PC-test.git
-cd Linux-PC-test
-bash install.sh --os both
-```
+The PRoot source is pinned to commit 6f8ebfd8e24887dfba64c3f2d7d5fe9dc059b60e from [berilevi/proot-static](https://github.com/berilevi/proot-static). Its GPL-2.0 notice is packaged in the APK under assets/licenses/PROOT-COPYING; see THIRD_PARTY_NOTICES.md.
 
-The repository is public, so no GitHub CLI or access token is needed to clone it.
+Debug APKs are for testing. A release APK requires signing credentials kept outside the repository.
 
-Optional installer arguments:
+### Important limitations
 
-```bash
-bash install.sh --os urikami       # UrikamiOS only
-bash install.sh --os miku          # MikuOS only
-bash install.sh --os both --default miku
-bash install.sh --gpu virgl        # or zink / software
-bash install.sh --gaming           # experimental Box64 + Wine
-bash install.sh --dry-run          # print planned commands only
-```
-
-The first installation downloads Debian and KDE Plasma. Installation time depends on your device and network. Updates are staged with a backup of the previous source; if Debian setup fails, the installer attempts to restore the previous source.
-
-### Daily use
-
-Run the diagnostic command before starting the desktop:
-
-```bash
-urikami-doctor
-urikami-start
-urikami-stop
-```
-
-Switch desktop themes from the KDE menu (**Settings → Switch OS**) or run:
-
-```bash
-urikami-switch --to urikami
-urikami-switch --to miku
-```
-
-### Android companion app
-
-The Kotlin Android app provides:
-
-- Device, SoC, RAM and Android-reported Wi-Fi/mobile network information.
-- Debian + KDE Plasma installation through Termux, desktop start/stop and diagnostics.
-- USB HID discovery, Elgato Stream Deck vendor-ID recognition and Android USB permission requests.
-- An option to open DroidDeck if it is installed separately.
-
-Android remains responsible for Wi-Fi, Bluetooth and USB hardware. Debian uses the network connection shared by Android. USB discovery and permission handling do **not** mean that full Stream Deck key or LCD support is implemented.
-
-### Performance and gaming
-
-- `urikami-bench` measures CPU, memory, storage and available GPU information within Android/proot limitations. It does not unlock hardware or imitate AnTuTu scores.
-- `urikami-perf status|env|boost` reports performance settings and environment variables. Governor changes require a rooted device and kernel support.
-- VirGL is the default GPU path when compatible. Software rendering is the fallback. `--gpu zink` installs Zink packages from TUR and requires a compatible Vulkan driver. Actual acceleration depends on the Android driver, GPU and Mesa.
-- `--gaming` installs experimental Box64 + Wine. Proton, Steam and FEX are not automatically integrated. Windows x86/x64 applications are not guaranteed to work on ARM64.
-
-### GitHub Actions and APK
-
-The **Build UrikamiOS APK** workflow runs on pushes to `main` and `feature/**`, pull requests targeting `main`, and manual dispatch. It validates scripts, generates wallpaper assets, builds a debug APK and uploads an artifact with a SHA-256 checksum when successful.
-
-No verified release APK is included in this repository yet. Check the repository's **Actions** tab for the latest build status and available artifacts. Debug APKs are for testing; a release build requires a signing key managed securely outside the source tree.
-
-### Known limitations
-
-- The project has not been validated across a broad range of physical Android devices. KDE, X11 and GPU behavior may vary by manufacturer.
-- Stream Deck support currently covers USB HID discovery and Android permission requests only. Button input, LCD output, profiles and bidirectional communication require model-specific protocol implementation.
-- Proton and FEX are not automatically installed. ABI compatibility, Vulkan support, drivers and translation layers need further validation.
-- Benchmark tools do not overclock devices, bypass thermal limits or increase a phone's physical hardware performance.
-
-### DroidDeck and licensing
-
-DroidDeck is a third-party project whose source package identifies GPL-3.0 licensing. UrikamiOS treats it as an optional external application and reference; DroidDeck source code and binaries are not bundled in this APK. Any future integration of GPL-3.0 code must comply with the license, copyright notices and corresponding source-distribution requirements. See `THIRD_PARTY_NOTICES.md`.
+- Android continues to own the kernel and physical hardware. Debian runs as an unprivileged PRoot userspace; it is not a bootable Linux kernel or virtual machine.
+- KDE Plasma/X11 is not yet rendered inside the app.
+- The Stream Deck driver is model-specific; unsupported models are not claimed to work.
+- Real-device USB, graphics, suspend/resume and performance testing is still required.
 
 ---
 
 ## 日本語
 
-UrikamiOS + MikuOSは、root権限を必要とせず、Android上でDebian ARM64とKDE Plasmaを動作させるプロジェクトです。2種類のデスクトップテーマを切り替えて使用できます。
+UrikamiOS + MikuOSは、Android向けにカスタマイズできるLinux環境です。2種類のデスクトップデザインを用意しています。
 
 | | UrikamiOS | MikuOS |
 |---|---|---|
-| デザイン | 下部パネル、左側のスタートメニュー、システムトレイと時計 | 中央に配置されたフローティングドックと波形をイメージしたスタートボタン |
-| カラー | ダーク背景にアンバー | ティールとピンク |
-| デスクトップ | カスタマイズされたKDE Plasma | カスタマイズされたKDE Plasma |
+| デザイン | アンバー／ダーク、従来型の下部パネル | ティール／ピンク、中央配置のフローティングドック |
+| デスクトップテーマ | KDE Plasmaカスタマイズ素材 | KDE Plasmaカスタマイズ素材 |
 
-> **重要:** このプロジェクトはAndroidを置き換えるOSでも、ハードウェア全体を直接制御する仮想マシンでもありません。カーネルとハードウェアはAndroidが管理します。Linux環境はTermuxとproot-distro上で動作し、画面表示にはTermux:X11を使用します。
+### Androidアプリの構成
+
+Androidアプリの実行にTermux、Termux:X11、DroidDeck、GitHubからのソース取得は必要ありません。
+
+- **アプリ内Debian:** 初回起動時にDocker Registryから公式Debian Bookworm ARM64 slimイメージを直接ダウンロードし、アプリ専用領域へ展開します。
+- **同梱PRoot:** APKのビルド時にAndroid ARM64向け静的PRootとloaderをコンパイルし、APKへ含めます。
+- **アプリ内Linuxコンソール:** UrikamiOSから直接Debianシェルを起動できます。
+- **Stream Deckワークスペース:** 15キーのソフトウェアデッキを内蔵し、キー名とアクションを編集できます。キーを長押しして設定します。
+- **USB直接接続:** Android USB Host APIを使用し、対応するElgato Stream Deckを別アプリなしで接続します。
+
+### 現在の実装状況
+
+Debianベースランタイムとアプリ内シェルは実装済みです。**KDE Plasmaのグラフィカル表示機能はまだ完成していません。** そのため、現在のビルドではActivity内のコンソールでLinuxコマンドを実行します。KDEテーマ素材と既存のDebianセットアップスクリプトは、次の統合作業に向けてリポジトリに残しています。
+
+実機Stream Deckの直接操作は、現在次の15キー機種に対応しています。
+
+- Stream Deck 2019（PID 0x006D）
+- Stream Deck Mk.2（PID 0x0080）
+- Stream Deck Mk.2 Scissor（PID 0x00A5）
+- Stream Deck 15-Key Module（PID 0x00B9）
+
+初代モデルPID 0x0060、Stream Deck Mini、XL、Stream Deck +は、専用プロトコルが実装されるまで未対応として表示します。実機接続にはUSB OTGとAndroidのUSB権限が必要です。[Elgato公式HIDプロトコル](https://docs.elgato.com/streamdeck/hid/intro/)と[15キー機種の仕様](https://docs.elgato.com/streamdeck/hid/stream-deck-classic/)を参照してください。
 
 ### 必要環境
 
-- ARM64対応Android端末。RAM 6 GB以上、空きストレージ8 GB以上を推奨します。
-- Debianデスクトップ環境には**Google Chrome Stable**と**Firefox ESR**があらかじめインストールされます。
-- [F-Droid版Termux](https://f-droid.org/packages/com.termux/)または[公式GitHubリリース](https://github.com/termux/termux-app/releases)からインストールしたTermux。Google Play版は使用しないでください。
-- [公式リリース](https://github.com/termux/termux-x11/releases)から別途インストールする**Termux:X11 Android APK**。Termux内のcompanion package `termux-x11-nightly`はインストーラーが導入します。
-- デスクトップ操作にはBluetoothまたはUSBキーボード・マウスを推奨します。
+- ARM64対応Android端末（arm64-v8a）。
+- Debianランタイム初回ダウンロード用のインターネット接続。
+- 実機Stream Deckを使う場合はUSB OTG。
+- Debian rootfsおよび追加Linuxパッケージ用の空きストレージ。
 
-### インストール
+### ビルド
 
-Termuxを開き、次のコマンドを実行してください。
+GitHub ActionsはAndroid SDKとNDKをセットアップし、固定した上流ソースからARM64向け静的PRootとloaderをビルドします。その後、スモークテストとdebug APKのビルドを行い、Actions artifactとして保存します。
 
-```bash
-pkg update -y
-pkg install -y git
-git clone https://github.com/hatsukiurikamijp-DEV/Linux-PC-test.git
-cd Linux-PC-test
-bash install.sh --os both
-```
+PRootのソースは[berilevi/proot-static](https://github.com/berilevi/proot-static)のcommit 6f8ebfd8e24887dfba64c3f2d7d5fe9dc059b60eに固定しています。GPL-2.0のライセンス表示はAPKのassets/licenses/PROOT-COPYINGに含まれます。詳細はTHIRD_PARTY_NOTICES.mdを参照してください。
 
-このリポジトリは公開されているため、cloneにGitHub CLIやアクセストークンは必要ありません。
+debug APKはテスト用です。release APKには、リポジトリ外で安全に管理する署名情報が必要です。
 
-インストーラーのオプション:
+### 重要な制限事項
 
-```bash
-bash install.sh --os urikami       # UrikamiOSのみ
-bash install.sh --os miku          # MikuOSのみ
-bash install.sh --os both --default miku
-bash install.sh --gpu virgl        # zink / softwareも選択可能
-bash install.sh --gaming           # 実験的なBox64 + Wine
-bash install.sh --dry-run          # 実行予定コマンドの表示のみ
-```
-
-初回インストールではDebianとKDE Plasmaをダウンロードします。所要時間は端末とネットワーク環境によって異なります。アップデート時は新しいソースを一時領域に展開し、以前のソースをバックアップします。Debianのセットアップに失敗した場合、以前のソースへの復元を試みます。
-
-### 日常的な使い方
-
-デスクトップを起動する前に診断コマンドを実行してください。
-
-```bash
-urikami-doctor
-urikami-start
-urikami-stop
-```
-
-KDEメニューの **設定 → OS切り替え**、または次のコマンドでテーマを切り替えられます。
-
-```bash
-urikami-switch --to urikami
-urikami-switch --to miku
-```
-
-### Androidコンパニオンアプリ
-
-Kotlin製Androidアプリには次の機能があります。
-
-- 端末、SoC、RAM、Androidが提供するWi-Fi／モバイルネットワーク情報の表示。
-- Termux経由でのDebian + KDE Plasmaのインストール、デスクトップの起動・停止、診断。
-- USB HIDデバイスの検出、Elgato Stream DeckのVendor ID認識、AndroidのUSB権限リクエスト。
-- DroidDeckが別途インストールされている場合に起動する機能。
-
-Wi-Fi、Bluetooth、USBなどのハードウェアは引き続きAndroidが管理します。DebianはAndroidから共有されたネットワークを使用します。USBデバイスの検出や権限取得は、Stream DeckのボタンやLCDが完全にサポートされていることを意味しません。
-
-### パフォーマンスとゲーム
-
-- `urikami-bench`はAndroid/prootの制限内でCPU、メモリ、ストレージ、利用可能なGPU情報を測定します。ハードウェアの制限を解除したり、AnTuTuのスコアを再現したりするものではありません。
-- `urikami-perf status|env|boost`でパフォーマンス設定と環境変数を確認できます。CPU governorの変更にはroot権限とカーネル側の対応が必要です。
-- 互換性がある場合、GPU描画にはVirGLを使用します。非対応時はソフトウェアレンダリングに切り替えます。`--gpu zink`はTURからZinkパッケージを追加し、対応するVulkanドライバーが必要です。実際のGPUアクセラレーションはAndroid側のドライバー、GPU、Mesaに依存します。
-- `--gaming`は実験的なBox64 + Wineをインストールします。Proton、Steam、FEXは自動統合されません。ARM64端末でWindows x86/x64アプリが動作する保証はありません。
-
-### GitHub ActionsとAPK
-
-**Build UrikamiOS APK**ワークフローは、`main`および`feature/**`へのpush、`main`を対象とするPull Request、手動実行で起動します。スクリプトの検証、壁紙アセットの生成、debug APKのビルドを行い、成功するとSHA-256チェックサム付きのartifactをアップロードします。
-
-現時点で、このリポジトリには検証済みのリリースAPKは含まれていません。最新のビルド状況とartifactはGitHubの**Actions**タブで確認してください。debug APKはテスト用です。リリースビルドには、ソースコードとは別に安全に管理された署名鍵が必要です。
-
-### 現在の制限事項
-
-- 多数の実機Android端末での動作検証はまだ完了していません。KDE、X11、GPUの動作はメーカーや機種によって異なる場合があります。
-- Stream Deckは現在、USB HIDの検出とAndroidの権限リクエストまで対応しています。ボタン入力、LCD表示、プロファイル、双方向通信には機種ごとのプロトコル実装が必要です。
-- ProtonとFEXは自動インストールされません。ABI互換性、Vulkan対応、ドライバー、命令変換レイヤーの追加検証が必要です。
-- ベンチマークツールは端末のオーバークロック、熱制限の回避、スマートフォン本来のハードウェア性能の向上を行いません。
-
-### DroidDeckとライセンス
-
-DroidDeckはサードパーティ製プロジェクトであり、提供されたソースパッケージにはGPL-3.0ライセンスが記載されています。UrikamiOSでは任意の外部アプリケーションおよび参考プロジェクトとして扱い、このAPKにDroidDeckのソースコードやバイナリは同梱していません。将来GPL-3.0コードを統合する場合は、ライセンス、著作権表示、対応するソースコード提供義務を遵守する必要があります。詳細は`THIRD_PARTY_NOTICES.md`を参照してください。
+- カーネルと物理ハードウェアは引き続きAndroidが管理します。Debianはroot権限なしのPRoot userspaceで動作し、起動可能なLinuxカーネルや仮想マシンではありません。
+- KDE Plasma/X11の画面表示はまだアプリ内に統合されていません。
+- Stream Deckのドライバーは機種ごとに異なり、未対応モデルの動作は保証しません。
+- USB、グラフィックス、スリープ復帰、性能について実機テストが必要です。
 
 ---
 
 ## License / ライセンス
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party components and their licenses. / サードパーティ製コンポーネントとライセンスについては[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)を参照してください。
+See THIRD_PARTY_NOTICES.md for third-party components and license information. / サードパーティ製コンポーネントとライセンスについてはTHIRD_PARTY_NOTICES.mdを参照してください。

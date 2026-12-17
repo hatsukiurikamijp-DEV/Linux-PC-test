@@ -3,75 +3,71 @@ package com.urikami.os
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.usb.UsbDevice
-import android.hardware.usb.UsbManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
-import android.text.InputType
 import android.util.TypedValue
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private var receiverRegistered = false
+    private var page = "linux"
+    private var runtimeBusy = false
+    private var runtimeStatus = "Chưa cài Debian Runtime."
+    private var runtimeProgress: Int? = null
+    private var runtimeError: String? = null
+    private val deck = StreamDeckController()
+    private val prefs by lazy { getSharedPreferences("urikami", MODE_PRIVATE) }
 
     private val amber = Color.rgb(255, 176, 0)
     private val teal = Color.rgb(57, 197, 187)
-    private val dark = Color.rgb(18, 18, 18)
-    private val panel = Color.rgb(30, 30, 30)
-    private val white = Color.rgb(242, 242, 242)
-    private val muted = Color.rgb(163, 163, 163)
-
-    private val prefs by lazy { getSharedPreferences("urikami", MODE_PRIVATE) }
-    private var repo: String
-        get() = prefs.getString("repo", TermuxBridge.DEFAULT_REPO) ?: TermuxBridge.DEFAULT_REPO
-        set(v) { prefs.edit().putString("repo", v).apply() }
-    private var branch: String
-        get() = prefs.getString("branch", TermuxBridge.DEFAULT_BRANCH) ?: TermuxBridge.DEFAULT_BRANCH
-        set(v) { prefs.edit().putString("branch", v).apply() }
-    private var forceGaming: Boolean
-        get() = prefs.getBoolean("force_gaming", false)
-        set(v) { prefs.edit().putBoolean("force_gaming", v).apply() }
-
-    private val usbAction: String
-        get() = "${packageName}.USB_PERMISSION"
+    private val dark = Color.rgb(15, 17, 22)
+    private val panel = Color.rgb(29, 33, 41)
+    private val white = Color.rgb(242, 244, 248)
+    private val muted = Color.rgb(160, 169, 181)
+    private val usbAction: String get() = "$packageName.USB_PERMISSION"
 
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != usbAction) return
-            val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+            val granted = intent.getBooleanExtra(android.hardware.usb.UsbManager.EXTRA_PERMISSION_GRANTED, false)
             val device = usbDevice(intent)
-            val name = device?.let { UsbDevices.displayName(it) } ?: "thiết bị USB"
-            toast(if (granted) "Đã cấp quyền USB cho $name. Giao thức nút/LCD cần driver riêng."
-                else "Chưa được cấp quyền USB cho $name.")
-            render()
+            if (granted && device != null) connectDeck(device)
+            else {
+                toast("Chưa được cấp quyền USB cho Stream Deck.")
+                render()
+            }
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        registerUsbPermissionReceiver()
+        registerUsbReceiver()
         render()
+        if (LinuxRuntimeManager.isSupportedDevice() && !LinuxRuntimeManager.isInstalled(this)) {
+            startRuntimeInstall()
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        render()
+        if (::root.isInitialized) render()
     }
 
     override fun onDestroy() {
@@ -79,10 +75,11 @@ class MainActivity : Activity() {
             try { unregisterReceiver(usbReceiver) } catch (_: IllegalArgumentException) { }
             receiverRegistered = false
         }
+        deck.disconnect()
         super.onDestroy()
     }
 
-    private fun registerUsbPermissionReceiver() {
+    private fun registerUsbReceiver() {
         if (receiverRegistered) return
         val filter = IntentFilter(usbAction)
         if (Build.VERSION.SDK_INT >= 33) {
@@ -96,247 +93,330 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun usbDevice(intent: Intent): UsbDevice? =
-        intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
+        intent.getParcelableExtra(android.hardware.usb.UsbManager.EXTRA_DEVICE)
 
     private fun render() {
         val scroll = ScrollView(this)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(24), dp(16), dp(28))
+            setPadding(dp(16), dp(22), dp(16), dp(26))
             setBackgroundColor(dark)
         }
         scroll.addView(root)
         setContentView(scroll)
 
         root.addView(text("UrikamiOS", 29f, amber, true))
-        root.addView(text("Hybrid Linux Desktop · Debian ARM64 · KDE Plasma", 14f, muted))
-        root.addView(gap(12))
-        deviceCard()
-        usbCard()
-        termuxCard()
-        installCard()
-        desktopCard()
-        sourceCard()
+        root.addView(text("Linux Runtime · Stream Deck · Android", 13f, muted))
+        root.addView(gap(14))
+        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        tabButton(tabs, "Linux", if (page == "linux") amber else Color.DKGRAY) {
+            page = "linux"; render()
+        }
+        tabButton(tabs, "Stream Deck", if (page == "deck") teal else Color.DKGRAY) {
+            page = "deck"; render()
+        }
+        root.addView(tabs)
+        root.addView(gap(10))
+        if (page == "linux") renderLinux() else renderDeck()
+        root.addView(gap(10))
         root.addView(text(
-            "Android giữ quyền quản lý Wi-Fi, Bluetooth và USB. Debian nhận mạng được Android chia sẻ. " +
-                "Stream Deck hiện mới hỗ trợ dò HID và xin quyền USB; điều khiển nút/LCD chưa hoàn thiện.",
-            12f, muted
+            "Android vẫn quản lý kernel và phần cứng. Linux chạy trong Debian userspace riêng của APK; " +
+                "không cần Termux hoặc ứng dụng Stream Deck trung gian.",
+            11f, muted
         ))
     }
 
-    private fun deviceCard() {
-        val c = card("Thiết bị và mạng")
+    private fun renderLinux() {
+        val device = card("Thiết bị")
         val soc = listOf(DeviceInfo.socManufacturer(), DeviceInfo.socModel())
             .filter { it.isNotBlank() }.joinToString(" ").ifBlank { Build.HARDWARE }
-        c.addView(text("Chip: $soc", 14f, white))
-        c.addView(text("RAM: ${DeviceInfo.ramMb(this)} MB · Android API ${Build.VERSION.SDK_INT}", 13f, white))
-        c.addView(text("Mạng: ${DeviceInfo.networkSummary(this)}", 13f, teal))
-        val support = DeviceInfo.gamingSupport()
-        val color = when (support.level) {
-            Support.OK -> Color.rgb(123, 216, 143)
-            Support.UNKNOWN -> Color.rgb(245, 166, 35)
-            Support.NO -> Color.rgb(240, 96, 93)
-        }
-        c.addView(text("Gaming: ${support.reason}", 12f, color))
-        c.addView(text(
-            if (DeviceInfo.isInstalled(this, "com.termux.x11")) "Termux:X11: đã cài" else "Termux:X11: chưa thấy",
-            12f, if (DeviceInfo.isInstalled(this, "com.termux.x11")) Color.rgb(123, 216, 143) else muted
+        device.addView(text("SoC: $soc", 14f, white))
+        device.addView(text("RAM: ${DeviceInfo.ramMb(this)} MB · Android API ${Build.VERSION.SDK_INT}", 13f, white))
+        device.addView(text("Mạng: ${DeviceInfo.networkSummary(this)}", 12f, teal))
+
+        val runtime = card("Linux Runtime · Debian ARM64")
+        val ready = LinuxRuntimeManager.isInstalled(this)
+        runtime.addView(text(
+            when {
+                ready -> "Đã cài Debian rootfs và PRoot trong vùng dữ liệu UrikamiOS."
+                runtimeBusy -> runtimeStatus
+                !LinuxRuntimeManager.isSupportedDevice() -> "Thiết bị hiện tại không phải ARM64; runtime chưa hỗ trợ ABI này."
+                else -> runtimeError ?: runtimeStatus
+            },
+            13f, if (ready) Color.rgb(123, 216, 143) else if (runtimeBusy) teal else muted
         ))
+        if (runtimeBusy) {
+            val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+            progress.isIndeterminate = runtimeProgress == null
+            runtimeProgress?.let { progress.progress = it }
+            runtime.addView(progress, LinearLayout.LayoutParams(-1, dp(8)).apply {
+                topMargin = dp(8); bottomMargin = dp(8)
+            })
+        }
+        button(runtime, if (runtimeBusy) "Đang tải Linux Runtime…" else "Tải / cài Linux Runtime", amber,
+            !runtimeBusy && LinuxRuntimeManager.isSupportedDevice()) { startRuntimeInstall() }
+        button(runtime, "Mở Linux Terminal trong app", teal, ready) { openLinuxTerminal() }
+        runtime.addView(text(
+            "Lần đầu mở ứng dụng, UrikamiOS tự tải Debian ARM64 từ Docker Registry chính thức. " +
+                "Dữ liệu được lưu trong bộ nhớ riêng của APK; không tải source từ repository GitHub của dự án.",
+            12f, muted
+        ))
+
+        val desktop = card("Linux Desktop")
+        desktop.addView(text(
+            "Bản này đã có Debian shell chạy trực tiếp trong app. Bộ hiển thị KDE Plasma/X11 nhúng " +
+                "vào Activity chưa hoàn thành; nút desktop sẽ chỉ được bật sau khi có renderer nội bộ.",
+            12f, muted
+        ))
+        button(desktop, "Mở Debian Terminal", teal, ready) { openLinuxTerminal() }
     }
 
-    private fun usbCard() {
-        val c = card("USB / Stream Deck")
-        val devices = UsbDevices.hidDevices(this)
+    private fun renderDeck() {
+        val hardware = card("Kết nối Stream Deck thật qua USB")
+        val devices = UsbDevices.streamDeckDevices(this)
         if (devices.isEmpty()) {
-            c.addView(text("Chưa thấy USB HID. Hãy cắm thiết bị qua USB OTG rồi làm mới.", 13f, muted))
+            hardware.addView(text(
+                "Chưa phát hiện Elgato Stream Deck. Kết nối thiết bị bằng USB OTG rồi nhấn Quét USB.",
+                13f, muted
+            ))
         } else {
-            devices.forEach { d ->
-                val deck = UsbDevices.isStreamDeck(d)
-                val allowed = UsbDevices.hasPermission(this, d)
-                c.addView(text(
-                    "${if (deck) "Elgato Stream Deck" else "USB HID"} · ${UsbDevices.displayName(d)}",
-                    14f, if (deck) teal else white, deck
-                ))
-                c.addView(text(UsbDevices.identity(d), 12f, muted))
-                if (allowed) {
-                    c.addView(text("Android đã cấp quyền cho thiết bị.", 12f, Color.rgb(123, 216, 143)))
-                } else {
-                    button(c, "Xin quyền truy cập USB", teal) {
-                        UsbDevices.requestPermission(this, d, usbAction)
+            devices.forEach { device ->
+                hardware.addView(text(deck.modelName(device), 14f, teal, true))
+                hardware.addView(text(UsbDevices.identity(device), 12f, muted))
+                if (deck.isSupported(device)) {
+                    button(hardware, if (UsbDevices.hasPermission(this, device))
+                        "Kết nối Stream Deck trực tiếp" else "Cấp quyền và kết nối USB", teal) {
+                        if (UsbDevices.hasPermission(this, device)) connectDeck(device)
+                        else UsbDevices.requestPermission(this, device, usbAction)
                     }
+                } else {
+                    hardware.addView(text(
+                        "Model này chưa nằm trong driver HID 15 phím hiện tại. Giao diện software vẫn dùng được.",
+                        12f, muted
+                    ))
                 }
             }
         }
-        button(c, "Làm mới danh sách USB", Color.DKGRAY) { render() }
-        c.addView(text(
-            "Phần này mới dò thiết bị HID và xin quyền Android. Đẩy ảnh lên phím, nhận sự kiện nút và profile " +
-                "cần giao thức riêng cho từng mẫu Stream Deck.",
+        button(hardware, "Quét USB", Color.DKGRAY) { render() }
+        hardware.addView(text(
+            "Driver vật lý hiện hỗ trợ Stream Deck 2019 / Mk.2 / Mk.2 Scissor / 15-Key Module. " +
+                "Stream Deck đời đầu PID 0060, Mini, XL và Stream Deck + cần driver riêng.",
+            11f, muted
+        ))
+
+        val software = card("Urikami Stream Deck · 15 phím")
+        software.addView(text(
+            "Đây là Stream Deck software tích hợp trong UrikamiOS. Chạm để chạy hành động; nhấn giữ để đổi tên và gán tác vụ.",
             12f, muted
         ))
-    }
-
-    private fun termuxCard() {
-        val c = card("Termux")
-        val installed = DeviceInfo.termuxInstalled(this)
-        val allowed = installed && DeviceInfo.termuxPermissionGranted(this)
-        c.addView(text(if (installed) "Termux đã cài" else "Chưa cài Termux (F-Droid/GitHub)", 13f,
-            if (installed) Color.rgb(123, 216, 143) else Color.rgb(240, 96, 93)))
-        c.addView(text(if (allowed) "Quyền RUN_COMMAND: đã cấp" else "Quyền RUN_COMMAND: chưa cấp", 13f, muted))
-        if (installed && !allowed) {
-            button(c, "Mở cài đặt quyền RUN_COMMAND", teal) {
-                val settings = Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:$packageName")
-                )
-                startActivity(settings)
+        for (rowIndex in 0 until 3) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER
             }
-            c.addView(text(
-                "Trong App Info → Permissions → Additional permissions, bật quyền " +
-                    "\"Run commands in Termux environment\" rồi quay lại app.",
-                12f, muted
-            ))
-        }
-        if (installed) {
-            button(c, "Sao chép lệnh bật allow-external-apps", teal) {
-                val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("urikami", TermuxBridge.ENABLE_EXTERNAL_APPS_CMD))
-                toast("Đã sao chép. Mở Termux, dán và chạy lệnh.")
+            for (column in 0 until 5) {
+                val index = rowIndex * 5 + column
+                val key = Button(this).apply {
+                    text = deckLabel(index)
+                    isAllCaps = false
+                    textSize = 10f
+                    setTextColor(Color.WHITE)
+                    minHeight = dp(62)
+                    background = rounded(if (index == 0) amber else if (index == 1) teal else Color.rgb(54, 61, 73), 9)
+                    setOnClickListener { runDeckAction(index) }
+                    setOnLongClickListener { editDeckKey(index); true }
+                }
+                row.addView(key, LinearLayout.LayoutParams(0, dp(72), 1f).apply {
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                })
             }
-            button(c, "Mở Termux") { openPackage(TermuxBridge.PKG) }
+            software.addView(row)
+        }
+        button(software, "Làm mới màn hình phím trên Stream Deck", teal, true) {
+            deck.updateAllKeys((0 until 15).map { deckLabel(it) })
+            toast("Đã gửi lại hình phím cho Stream Deck đang kết nối.")
         }
     }
 
-    private fun installCard() {
-        val c = card("Cài Debian + KDE Plasma")
-        c.addView(text("Cài một hoặc cả hai giao diện UrikamiOS/MikuOS. Cần khoảng 8 GB trống; lần đầu tải KDE khá lớn.", 12f, muted))
-        val ready = DeviceInfo.termuxInstalled(this) && DeviceInfo.termuxPermissionGranted(this)
-        button(c, "Cài UrikamiOS", amber, ready) { confirmInstall("urikami", "UrikamiOS") }
-        button(c, "Cài MikuOS", teal, ready) { confirmInstall("miku", "MikuOS") }
-        button(c, "Cài cả hai giao diện", amber, ready) { confirmInstall("both", "cả hai giao diện") }
-    }
-
-    private fun desktopCard() {
-        val c = card("Desktop và Gaming")
-        val ready = DeviceInfo.termuxInstalled(this) && DeviceInfo.termuxPermissionGranted(this)
-        button(c, "Mở KDE Plasma", amber, ready) { runTermux(TermuxBridge.START_SCRIPT, false) }
-        button(c, "Dừng desktop", Color.DKGRAY, ready) { runTermux(TermuxBridge.STOP_SCRIPT, true) }
-        button(c, "Kiểm tra hệ thống", Color.DKGRAY, ready) { runTermux(TermuxBridge.DOCTOR_SCRIPT, true) }
-        button(c, "Mở Gaming Mode (DroidDeck)", teal) { openGaming() }
-        if (!DeviceInfo.isInstalled(this, DeviceInfo.DROIDDECK_PKG)) {
-            c.addView(text("DroidDeck chưa cài; đây là ứng dụng bên thứ ba GPL-3.0, không được đóng gói trong APK.", 12f, muted))
-        }
-    }
-
-    private fun sourceCard() {
-        val c = card("Nguồn cài đặt GitHub")
-        c.addView(text("Repository private cần đăng nhập GitHub CLI trong Termux: pkg install gh && gh auth login. Không nhúng token vào APK.", 12f, muted))
-        val repoInput = edit("owner/repo", repo)
-        val branchInput = edit("branch", branch)
-        c.addView(repoInput)
-        c.addView(branchInput)
-        button(c, "Lưu repository và nhánh", teal) {
-            val r = repoInput.text.toString().trim()
-            val b = branchInput.text.toString().trim().ifBlank { TermuxBridge.DEFAULT_BRANCH }
-            if (!TermuxBridge.isValidRepo(r) || !TermuxBridge.isValidBranch(b)) {
-                toast("Tên repo hoặc nhánh không hợp lệ.")
-            } else {
-                repo = r
-                branch = b
-                toast("Đã lưu.")
+    private fun connectDeck(device: UsbDevice) {
+        Thread {
+            val error = deck.connect(this, device) { index, pressed ->
+                if (pressed) runOnUiThread { runDeckAction(index) }
+            }
+            runOnUiThread {
+                if (error == null) {
+                    deck.updateAllKeys((0 until 15).map { deckLabel(it) })
+                    toast("Stream Deck đã kết nối trực tiếp với UrikamiOS.")
+                } else toast(error)
                 render()
             }
+        }.start()
+    }
+
+    private fun startRuntimeInstall() {
+        if (runtimeBusy || LinuxRuntimeManager.isInstalled(this)) {
+            render()
+            return
+        }
+        runtimeBusy = true
+        runtimeError = null
+        runtimeStatus = "Đang chuẩn bị Linux Runtime…"
+        runtimeProgress = null
+        render()
+        LinuxRuntimeManager.install(this, { progress ->
+            runOnUiThread {
+                runtimeStatus = progress.message
+                runtimeProgress = progress.percent
+                render()
+            }
+        }, { result ->
+            runOnUiThread {
+                runtimeBusy = false
+                runtimeProgress = null
+                result.onSuccess {
+                    runtimeStatus = "Linux Runtime đã sẵn sàng."
+                    runtimeError = null
+                    toast("Đã cài Debian ARM64 trong UrikamiOS.")
+                }.onFailure {
+                    runtimeStatus = "Không cài được Linux Runtime."
+                    runtimeError = it.message ?: "Lỗi không xác định."
+                    toast(runtimeError ?: "Lỗi cài runtime.")
+                }
+                render()
+            }
+        })
+    }
+
+    private fun openLinuxTerminal() {
+        if (!LinuxRuntimeManager.isInstalled(this)) {
+            toast("Linux Runtime chưa sẵn sàng.")
+            return
+        }
+        startActivity(Intent(this, LinuxTerminalActivity::class.java))
+    }
+
+    private fun deckLabel(index: Int): String =
+        prefs.getString("deck_label_$index", when (index) {
+            0 -> "Linux Terminal"
+            1 -> "Install Linux"
+            2 -> "Device Info"
+            else -> "Key ${index + 1}"
+        }) ?: "Key ${index + 1}"
+
+    private fun deckAction(index: Int): String =
+        prefs.getString("deck_action_$index", when (index) {
+            0 -> "terminal"
+            1 -> "runtime"
+            2 -> "status"
+            else -> "none"
+        }) ?: "none"
+
+    private fun runDeckAction(index: Int) {
+        when (deckAction(index)) {
+            "terminal" -> openLinuxTerminal()
+            "runtime" -> startRuntimeInstall()
+            "status" -> toast("UrikamiOS · ${Build.MODEL} · ${DeviceInfo.ramMb(this)} MB RAM")
+            else -> toast("${deckLabel(index)} · chưa gán tác vụ")
         }
     }
 
-    private fun confirmInstall(os: String, name: String) {
+    private fun editDeckKey(index: Int) {
+        val label = EditText(this).apply {
+            setText(deckLabel(index))
+            setSelection(text.length)
+            hint = "Tên phím"
+        }
+        val choices = listOf(
+            "Không làm gì", "Mở Linux Terminal", "Cài Linux Runtime", "Thông tin thiết bị"
+        )
+        val values = listOf("none", "terminal", "runtime", "status")
+        val spinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, choices)
+            setSelection(values.indexOf(deckAction(index)).coerceAtLeast(0))
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(label)
+            addView(spinner)
+        }
         AlertDialog.Builder(this)
-            .setTitle("Cài $name?")
-            .setMessage("Tải mã từ github.com/$repo ($branch), sau đó cài Debian và KDE Plasma. Repository private cần gh auth login trong Termux.")
-            .setPositiveButton("Cài") { _, _ ->
-                try { runTermux(TermuxBridge.installScript(repo, branch, os), true) }
-                catch (e: IllegalArgumentException) { toast(e.message ?: "Thông số không hợp lệ") }
+            .setTitle("Cấu hình phím ${index + 1}")
+            .setView(content)
+            .setPositiveButton("Lưu") { _, _ ->
+                val name = label.text.toString().trim().take(24).ifBlank { "Key ${index + 1}" }
+                prefs.edit()
+                    .putString("deck_label_$index", name)
+                    .putString("deck_action_$index", values[spinner.selectedItemPosition])
+                    .apply()
+                deck.updateKeyImage(index, name)
+                render()
             }
             .setNegativeButton("Hủy", null)
             .show()
-    }
-
-    private fun runTermux(script: String, keepOpen: Boolean) {
-        TermuxBridge.run(this, script, keepOpen).onFailure {
-            toast("Không gọi được Termux. Hãy bật allow-external-apps và cấp quyền RUN_COMMAND.")
-        }
-    }
-
-    private fun openPackage(pkg: String) {
-        packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) } ?: toast("Chưa cài $pkg")
-    }
-
-    private fun openGaming() {
-        val intent = packageManager.getLaunchIntentForPackage(DeviceInfo.DROIDDECK_PKG)
-        if (intent != null) startActivity(intent)
-        else AlertDialog.Builder(this)
-            .setTitle("Chưa cài DroidDeck")
-            .setMessage("DroidDeck là ứng dụng bên thứ ba theo GPL-3.0. Mã và APK không được gộp trong UrikamiOS.")
-            .setPositiveButton("Mở trang tải") { _, _ ->
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DeviceInfo.DROIDDECK_RELEASES)))
-            }.setNegativeButton("Đóng", null).show()
-    }
-
-    private fun toast(value: String) = Toast.makeText(this, value, Toast.LENGTH_LONG).show()
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-
-    private fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
-        TextView(this).apply {
-            text = value
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
-            setTextColor(color)
-            if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(0, dp(3), 0, dp(3))
-        }
-
-    private fun gap(height: Int) = android.view.View(this).apply {
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(height))
     }
 
     private fun card(title: String): LinearLayout {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(14))
-            background = GradientDrawable().apply {
-                setColor(panel)
-                cornerRadius = dp(14).toFloat()
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(12) }
+            background = rounded(panel, 14)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
         }
         c.addView(text(title, 16f, amber, true))
         root.addView(c)
         return c
     }
 
-    private fun button(parent: LinearLayout, title: String, color: Int = amber, enabled: Boolean = true, run: () -> Unit) {
+    private fun button(
+        parent: LinearLayout,
+        title: String,
+        color: Int = amber,
+        enabled: Boolean = true,
+        action: () -> Unit
+    ) {
         val b = Button(this).apply {
             text = title
             isAllCaps = false
             isEnabled = enabled
             setTextColor(if (enabled) Color.BLACK else muted)
-            background = GradientDrawable().apply {
-                setColor(if (enabled) color else Color.DKGRAY)
-                cornerRadius = dp(9).toFloat()
-            }
-            setOnClickListener { run() }
+            background = rounded(if (enabled) color else Color.DKGRAY, 9)
+            setOnClickListener { action() }
         }
-        parent.addView(b, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(7) })
+        parent.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
     }
 
-    private fun edit(hintText: String, value: String) = EditText(this).apply {
-        hint = hintText
-        setText(value)
-        setTextColor(white)
-        setHintTextColor(muted)
-        setSingleLine()
-        inputType = InputType.TYPE_CLASS_TEXT
+    private fun tabButton(parent: LinearLayout, title: String, color: Int, action: () -> Unit) {
+        val b = Button(this).apply {
+            text = title
+            isAllCaps = false
+            setTextColor(Color.BLACK)
+            background = rounded(color, 9)
+            setOnClickListener { action() }
+        }
+        parent.addView(b, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+            setMargins(dp(3), 0, dp(3), 0)
+        })
     }
+
+    private fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
+        TextView(this).apply {
+            text = value
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+            setTextColor(color)
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(3), 0, dp(3))
+        }
+
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+    }
+
+    private fun gap(height: Int) = android.view.View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(-1, dp(height))
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun toast(value: String) = Toast.makeText(this, value, Toast.LENGTH_LONG).show()
 }

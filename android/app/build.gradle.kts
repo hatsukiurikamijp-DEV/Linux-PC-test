@@ -11,8 +11,8 @@ android {
         applicationId = "com.urikami.os"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     buildTypes {
@@ -31,4 +31,7 @@ android {
     }
 }
 
-// Giao diện dựng bằng View Android để tránh thêm phụ thuộc thư viện.
+// TAR/GZIP decoding for the Debian OCI image layers downloaded by the app.
+dependencies {
+    implementation("org.apache.commons:commons-compress:1.27.1")
+}

@@ -63,7 +63,29 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses >/dev/null
           set -o pipefail
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
-            "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+            "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
+
+      - name: Build static Android PRoot runtime
+        run: |
+          set -euo pipefail
+          SOURCE_DIR="$RUNNER_TEMP/proot-static"
+          mkdir -p "$SOURCE_DIR"
+          curl -fL --retry 3 \
+            "https://codeload.github.com/berilevi/proot-static/tar.gz/6f8ebfd8e24887dfba64c3f2d7d5fe9dc059b60e" \
+            -o "$RUNNER_TEMP/proot-static.tar.gz"
+          tar -xzf "$RUNNER_TEMP/proot-static.tar.gz" --strip-components=1 -C "$SOURCE_DIR"
+          ASSET_DIR="$GITHUB_WORKSPACE/android/app/src/main/assets/runtime/aarch64"
+          mkdir -p "$ASSET_DIR" "$GITHUB_WORKSPACE/android/app/src/main/assets/licenses"
+          NDK="$ANDROID_HOME/ndk/28.2.13676358" \
+            OUT="$RUNNER_TEMP/proot-build" \
+            REPO_ARTIFACT_DIR="$ASSET_DIR" \
+            bash "$SOURCE_DIR/tools/build-static-aarch64.sh"
+          cp "$SOURCE_DIR/COPYING" \
+            "$GITHUB_WORKSPACE/android/app/src/main/assets/licenses/PROOT-COPYING"
+          test -x "$ASSET_DIR/proot"
+          test -s "$ASSET_DIR/loader"
+          readelf -h "$ASSET_DIR/proot" > "$RUNNER_TEMP/proot-elf.txt"
+          grep -q "AArch64" "$RUNNER_TEMP/proot-elf.txt"
 
       - name: Install Gradle
         run: |
