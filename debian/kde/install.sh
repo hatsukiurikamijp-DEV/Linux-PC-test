@@ -19,11 +19,18 @@ install_group() {
 echo "[kde] Refreshing Debian package indexes…"
 apt-get update
 echo "[kde] Installing X11 and Plasma desktop packages…"
-install_group dbus dbus-x11 xdg-utils xdg-user-dirs xwayland   plasma-desktop plasma-workspace kwin-x11 systemsettings   breeze breeze-icon-theme kde-cli-tools dolphin konsole kwrite   plasma-pa kdialog
+install_group dbus dbus-x11 xdg-utils xdg-user-dirs xwayland xvfb x11vnc x11-utils xauth util-linux   plasma-desktop plasma-workspace kwin-x11 systemsettings   breeze breeze-icon-theme kde-cli-tools dolphin konsole kwrite   plasma-pa kdialog
 echo "[kde] Trying optional Wayland session packages…"
 install_group kwin-wayland plasma-workspace-wayland
 echo "[kde] Installing fonts and session utilities…"
-install_group fonts-noto fonts-noto-color-emoji x11-utils x11-xserver-utils   pulseaudio-utils
+install_group fonts-noto fonts-noto-color-emoji x11-xserver-utils mesa-utils libgl1-mesa-dri   pulseaudio-utils
+if ! id urikami >/dev/null 2>&1; then
+  useradd -m -s /bin/bash urikami
+fi
+for group in audio video; do
+  getent group "$group" >/dev/null 2>&1 || groupadd "$group"
+done
+usermod -aG audio,video urikami
+install -d -o urikami -g urikami /home/urikami/.config
 apt-get clean
-echo "[kde] KDE package installation completed."
-echo "[kde] Note: the Android app still needs its embedded display renderer to show Plasma."
+echo "[kde] KDE package installation completed. UrikamiOS can start an in-app desktop session."

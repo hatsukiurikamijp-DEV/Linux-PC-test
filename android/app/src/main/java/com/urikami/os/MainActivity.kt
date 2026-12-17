@@ -246,12 +246,25 @@ class MainActivity : Activity() {
             11f, muted
         ))
 
-        val desktop = card("KDE PLASMA DESKTOP", "The one-tap Linux experience", teal)
+        val desktopReady = LinuxRuntimeManager.isKdeDesktopReady(this)
+        val desktop = card("KDE PLASMA DESKTOP", "Runs inside UrikamiOS · no second app", teal)
         desktop.addView(text(
-            "The in-app KDE Plasma renderer is not part of this build yet. The runtime installer is available, but this button stays unavailable until the desktop session can be displayed inside UrikamiOS.",
+            if (desktopReady) "KDE packages are ready. Start the desktop directly in this app."
+            else "Install KDE Plasma plus the private display backend once. Then this button opens the desktop in-app.",
             12f, muted
         ))
-        actionButton(desktop, "KDE PLASMA · INTEGRATION IN PROGRESS", teal, false) { }
+        actionButton(
+            desktop,
+            if (desktopReady) "RUN KDE PLASMA" else "INSTALL KDE PLASMA",
+            teal,
+            LinuxRuntimeManager.isInstalled(this)
+        ) {
+            if (desktopReady) {
+                startActivity(Intent(this, LinuxDesktopActivity::class.java))
+            } else {
+                openComponentInstaller("kde")
+            }
+        }
     }
 
     private fun renderDeck() {

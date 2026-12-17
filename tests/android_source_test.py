@@ -40,6 +40,14 @@ assert "ComponentInstallerActivity" in manifest
 assert "ComponentInstallerActivity" in main
 assert "renderComponents()" in main
 assert "startBundledScript" in read("android/app/src/main/java/com/urikami/os/LinuxRuntimeManager.kt")
-assert 'assets.srcDir("../../gaming")' in gradle
-assert 'assets.srcDir("../../debian/kde")' in gradle
 assert "vcrun2022" in read("gaming/setup-gaming.sh")
+
+assert "LinuxDesktopActivity" in manifest
+assert "isKdeDesktopReady" in read("android/app/src/main/java/com/urikami/os/LinuxRuntimeManager.kt")
+assert "startDesktop" in read("android/app/src/main/java/com/urikami/os/LinuxRuntimeManager.kt")
+assert "installers/start-kde-desktop.sh" in read("android/app/src/main/java/com/urikami/os/LinuxRuntimeManager.kt")
+assert "RFB" in read("android/app/src/main/java/com/urikami/os/LinuxDesktopActivity.kt")
+assert "Xvfb" in read("debian/kde/start-desktop.sh")
+assert "x11vnc" in read("debian/kde/start-desktop.sh")
+assert "xvfb" in read("debian/kde/install.sh") and "x11vnc" in read("debian/kde/install.sh")
+assert 'assets.srcDir("../../gaming")' not in gradle

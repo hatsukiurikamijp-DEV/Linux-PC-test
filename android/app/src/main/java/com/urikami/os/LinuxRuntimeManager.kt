@@ -137,8 +137,8 @@ object LinuxRuntimeManager {
     fun startBundledScript(context: Context, component: String): Process {
         check(isInstalled(context)) { "Linux Runtime chưa được cài đặt." }
         val (assetName, guestScript) = when (component) {
-            "kde" -> "install.sh" to "/tmp/urikami-install-kde.sh"
-            "gaming" -> "setup-gaming.sh" to "/tmp/urikami-setup-gaming.sh"
+            "kde" -> "installers/install-kde.sh" to "/tmp/urikami-install-kde.sh"
+            "gaming" -> "installers/setup-gaming.sh" to "/tmp/urikami-setup-gaming.sh"
             else -> throw IllegalArgumentException("Unknown component setup.")
         }
 
@@ -173,6 +173,52 @@ object LinuxRuntimeManager {
             "LANG=C.UTF-8", "TERM=xterm-256color", "DEBIAN_FRONTEND=noninteractive",
             "/bin/bash", "-lc",
             "cp /tmp/urikami-resolv.conf /etc/resolv.conf 2>/dev/null || { rm -f /etc/resolv.conf; cp /tmp/urikami-resolv.conf /etc/resolv.conf; }; exec /bin/bash $guestScript"
+        )
+        return ProcessBuilder(command)
+            .directory(context.filesDir)
+            .redirectErrorStream(true)
+            .apply {
+                environment()["PROOT_LOADER"] = prootLoader(context).absolutePath
+                environment()["PROOT_NO_SECCOMP"] = "1"
+                environment()["PROOT_TMP_DIR"] = File(context.cacheDir, "proot-tmp").apply { mkdirs() }.absolutePath
+            }
+            .start()
+    }
+
+
+    fun isKdeDesktopReady(context: Context): Boolean {
+        val root = rootfs(context)
+        return File(root, "usr/bin/Xvfb").canExecute() &&
+            File(root, "usr/bin/x11vnc").canExecute() &&
+            File(root, "usr/bin/startplasma-x11").canExecute()
+    }
+
+    /**
+     * Starts Xvfb, the loopback-only framebuffer bridge and KDE Plasma inside
+     * the app-owned Debian rootfs. The Android Activity is the only viewer.
+     */
+    fun startDesktop(context: Context): Process {
+        check(isKdeDesktopReady(context)) {
+            "KDE chưa được cài đủ. Hãy cài KDE trong mục Components trước."
+        }
+        val scriptDirectory = File(context.filesDir, "desktop-session")
+        if (!scriptDirectory.exists() && !scriptDirectory.mkdirs()) {
+            throw IOException("Không tạo được thư mục phiên desktop.")
+        }
+        val scriptFile = File(scriptDirectory, "start-kde-desktop.sh")
+        context.assets.open("installers/start-kde-desktop.sh").use { input ->
+            FileOutputStream(scriptFile).use { output -> input.copyTo(output) }
+        }
+        val guestScript = "/tmp/urikami-start-kde-desktop.sh"
+        val command = mutableListOf(
+            proot(context).absolutePath, "--link2symlink", "--kill-on-exit", "-0",
+            "-r", rootfs(context).absolutePath,
+            "-b", "/dev", "-b", "/proc",
+            "-b", "${scriptFile.absolutePath}:$guestScript",
+            "-w", "/root",
+            "/usr/bin/env", "-i", "HOME=/root", "USER=root", "LOGNAME=root",
+            "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            "LANG=C.UTF-8", "TERM=xterm-256color", "/bin/bash", guestScript
         )
         return ProcessBuilder(command)
             .directory(context.filesDir)

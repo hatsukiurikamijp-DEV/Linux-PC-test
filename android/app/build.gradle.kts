@@ -21,13 +21,6 @@ android {
         }
     }
 
-    sourceSets {
-        getByName("main") {
-            assets.srcDir("../../gaming")
-            assets.srcDir("../../debian/kde")
-        }
-    }
-
     packaging {
         jniLibs {
             useLegacyPackaging = true

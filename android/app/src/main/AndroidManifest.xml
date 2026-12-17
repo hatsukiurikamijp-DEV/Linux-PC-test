@@ -13,6 +13,11 @@
         android:theme="@style/Theme.Urikami">
 
         <activity
+            android:name=".LinuxDesktopActivity"
+            android:exported="false"
+            android:configChanges="keyboardHidden|orientation|screenSize" />
+
+        <activity
             android:name=".ComponentInstallerActivity"
             android:exported="false"
             android:configChanges="keyboardHidden|orientation|screenSize" />

@@ -6,4 +6,4 @@ The current upstream directory lists Plasma **6.8.4** source archives and detach
 
 UrikamiOS therefore installs Plasma from Debian's signed APT repositories inside the Bookworm rootfs. The package set includes `plasma-desktop`, `plasma-workspace`, `kwin-x11`, Breeze, System Settings, Dolphin, Konsole and supporting packages. Optional Wayland packages are attempted when available.
 
-This avoids mixing individual KDE source tarballs with a Debian binary package set. The Android app still needs its in-app Plasma renderer; installing desktop packages alone does not yet make KDE visible inside the APK.
+The in-app desktop backend uses Xvfb as a private X11 display, starts Plasma in that display, and exports frames through a loopback-only x11vnc endpoint. UrikamiOS contains its own small RFB client and draws the desktop into an Android View; no separate VNC/X11 application is launched. This first renderer uses Mesa llvmpipe software rendering because PRoot cannot replace Android's host GPU driver. Expect lower frame rates on high-resolution screens.

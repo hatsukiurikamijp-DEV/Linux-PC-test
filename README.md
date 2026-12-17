@@ -27,7 +27,7 @@ The Android app no longer requires Termux, Termux:X11, DroidDeck, or a GitHub ch
 
 ### Current implementation status
 
-The Debian base runtime and in-app shell are implemented. **The embedded KDE Plasma graphical renderer is not complete yet**, so the current build still exposes a diagnostic console rather than launching the full Plasma desktop with one tap. KDE theme assets and the existing Debian setup scripts remain in the repository for the next integration stage.
+The Debian base runtime and in-app shell are implemented. The KDE desktop is started in a private Xvfb display and shown in an Android View through an in-app RFB client; no external desktop/VNC app is required. This initial backend uses software rendering (llvmpipe), so it is a compatibility renderer, not yet a direct native Android/Wayland GPU compositor.
 
 The virtual Stream Deck provides a 5×3 key grid with editable labels and action assignments. Account sign-in is not wired yet because the identity provider still needs to be confirmed.
 
@@ -36,7 +36,7 @@ The virtual Stream Deck provides a 5×3 key grid with editable labels and action
 
 The app's **Components** tab can now launch the bundled KDE package installer and the optional Windows compatibility setup directly inside the app-managed Debian rootfs. KDE packages come from Debian's signed APT repositories; see [KDE setup notes](debian/kde/README.md) and the [official KDE source archive index](https://download.kde.org/stable/plasma/). The gaming setup includes Wine, Box64, DXVK, VKD3D and Visual C++ 2022 through Winetricks. Component metadata is in [gaming/components.json](gaming/components.json).
 
-These installers are opt-in because they require large downloads, storage and build time. The **KDE graphical renderer is still not integrated**, so installing Plasma packages does not yet display the desktop inside the Android Activity. Turnip drivers are not copied into PRoot because they must match the Android host GPU/driver ABI.
+These installers are opt-in because they require large downloads, storage and build time. After installing KDE packages, the Linux tab can launch the desktop inside UrikamiOS. The current backend is software-rendered; direct Vulkan/Turnip acceleration remains a separate host-driver integration. Turnip drivers are not copied into PRoot because they must match the Android host GPU/driver ABI.
 
 For Elgato hardware on a full Linux PC, see [the udev rule](udev/99-urikami-streamdeck.rules). Android instead uses its USB Host permission flow; udev rules do not apply inside Android/PRoot. [StreamController notes](streamcontroller/README.md) document the separate GPL-3.0 Linux app reference.
 

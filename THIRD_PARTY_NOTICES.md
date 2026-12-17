@@ -33,3 +33,7 @@ DroidDeck is not bundled, launched, or required by the Android app. Its GPL-3.0 
 - The uploaded StreamController 1.5.0-beta.16 archive declares GPL-3.0. It is not included or modified; see `streamcontroller/README.md`.
 - User-uploaded Box64/Turnip archives are compatibility references only. They are not bundled in the APK or repository because their binary ABIs and GPU requirements differ.
 
+
+## In-app KDE display backend
+
+The KDE installer adds Xvfb and x11vnc from the Debian signed package repositories. x11vnc is started with loopback-only binding and no external network listener; the Android APK includes an original minimal RFB client and input bridge that connects to that local endpoint. No VNC viewer APK or third-party Android display application is bundled.
