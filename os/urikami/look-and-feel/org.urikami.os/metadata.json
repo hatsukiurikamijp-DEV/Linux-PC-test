@@ -1,0 +1,11 @@
+{
+  "KPlugin": {
+    "Id": "org.urikami.os",
+    "Name": "UrikamiOS",
+    "Description": "Giao diện kiểu Windows 10 với tông màu hổ phách",
+    "Authors": [{ "Name": "UrikamiOS" }],
+    "Version": "1.0",
+    "License": "GPL-2.0+"
+  },
+  "KPackageStructure": "Plasma/LookAndFeel"
+}
