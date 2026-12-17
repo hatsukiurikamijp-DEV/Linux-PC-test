@@ -8,10 +8,10 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
-import android.util.TypedValue
-import android.view.ViewGroup
+import android.view.Gravity
+import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.ArrayAdapter
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -20,6 +20,10 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 
+/**
+ * Lightweight native dashboard. UI updates are incremental during downloads:
+ * never rebuild the complete view tree for every network progress callback.
+ */
 class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private var page = "linux"
@@ -27,182 +31,388 @@ class MainActivity : Activity() {
     private var runtimeStatus = "Chưa cài Debian Runtime."
     private var runtimeProgress: Int? = null
     private var runtimeError: String? = null
+    private var lastProgressKey = ""
+
+    private var runtimeStatusView: TextView? = null
+    private var runtimeProgressBar: ProgressBar? = null
+    private var runtimeInstallButton: TextView? = null
+    private var runtimeReadyDot: View? = null
+
     private val prefs by lazy { getSharedPreferences("urikami", MODE_PRIVATE) }
 
-    private val amber = Color.rgb(255, 176, 0)
-    private val teal = Color.rgb(57, 197, 187)
-    private val dark = Color.rgb(15, 17, 22)
-    private val panel = Color.rgb(29, 33, 41)
-    private val white = Color.rgb(242, 244, 248)
-    private val muted = Color.rgb(160, 169, 181)
+    private val amber = Color.rgb(255, 181, 72)
+    private val teal = Color.rgb(77, 220, 204)
+    private val dark = Color.rgb(10, 13, 19)
+    private val panel = Color.rgb(22, 28, 39)
+    private val panelRaised = Color.rgb(29, 37, 50)
+    private val white = Color.rgb(241, 245, 249)
+    private val muted = Color.rgb(145, 158, 176)
+    private val green = Color.rgb(103, 220, 157)
+    private val line = Color.rgb(48, 60, 77)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        page = savedInstanceState?.getString("page") ?: "linux"
+        window.statusBarColor = dark
+        window.navigationBarColor = dark
+        window.decorView.systemUiVisibility = 0
         render()
-        if (LinuxRuntimeManager.isSupportedDevice() && !LinuxRuntimeManager.isInstalled(this)) {
+
+        if (LinuxRuntimeManager.isInstalled(this)) {
+            runtimeStatus = "Debian ARM64 đã sẵn sàng."
+        } else if (LinuxRuntimeManager.isSupportedDevice() && !LinuxRuntimeManager.isInstalling()) {
             startRuntimeInstall()
+        } else if (LinuxRuntimeManager.isInstalling()) {
+            runtimeBusy = true
+            runtimeStatus = "Linux Runtime đang được tải trong nền."
+            updateRuntimeWidgets()
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("page", page)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
         super.onResume()
-        if (::root.isInitialized) render()
+        // Keep the current view tree and scroll position; refresh only runtime state.
+        if (::root.isInitialized && LinuxRuntimeManager.isInstalled(this)) {
+            runtimeBusy = false
+            runtimeStatus = "Debian ARM64 đã sẵn sàng."
+            runtimeProgress = 100
+            updateRuntimeWidgets()
+        }
     }
 
     private fun render() {
-        val scroll = ScrollView(this)
+        runtimeStatusView = null
+        runtimeProgressBar = null
+        runtimeInstallButton = null
+        runtimeReadyDot = null
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setBackgroundColor(dark)
+        }
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(22), dp(16), dp(26))
+            setPadding(dp(18), dp(20), dp(18), dp(28))
             setBackgroundColor(dark)
         }
         scroll.addView(root)
         setContentView(scroll)
 
-        root.addView(text("UrikamiOS", 29f, amber, true))
-        root.addView(text("Linux Runtime · Stream Deck · Android", 13f, muted))
-        root.addView(gap(14))
-        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        tabButton(tabs, "Linux", if (page == "linux") amber else Color.DKGRAY) {
-            page = "linux"; render()
-        }
-        tabButton(tabs, "Stream Deck", if (page == "deck") teal else Color.DKGRAY) {
-            page = "deck"; render()
-        }
-        root.addView(tabs)
-        root.addView(gap(10))
+        buildHeader()
+        buildTabs()
+        root.addView(space(18))
         if (page == "linux") renderLinux() else renderDeck()
-        root.addView(gap(10))
+        root.addView(space(12))
+        val footer = text(
+            "URK SYSTEMS  ·  Android host  ·  App-owned Linux runtime",
+            10f, muted, true
+        )
+        footer.gravity = Gravity.CENTER
+        footer.setPadding(0, dp(12), 0, dp(8))
+        root.addView(footer)
+
+        root.alpha = 0f
+        root.translationY = dp(12).toFloat()
+        root.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(360)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+        animateCards()
+        updateRuntimeWidgets()
+    }
+
+    private fun buildHeader() {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val mark = TextView(this).apply {
+            text = "U"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(19, 24, 31))
+            typeface = Typeface.DEFAULT_BOLD
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(amber, Color.rgb(255, 128, 92))
+            ).apply { cornerRadius = dp(16).toFloat() }
+        }
+        header.addView(mark, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val names = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        names.addView(text("UrikamiOS", 22f, white, true))
+        names.addView(text("YOUR MOBILE LINUX WORKSPACE", 9f, muted, true))
+        header.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(chip("ARM64 · LOCAL", teal))
+        root.addView(header)
+        root.addView(space(18))
         root.addView(text(
-            "Android vẫn quản lý kernel và phần cứng. Linux chạy trong Debian userspace riêng của APK; " +
-                "không cần Termux hoặc ứng dụng Stream Deck trung gian.",
-            11f, muted
+            if (page == "linux") "Your Linux space." else "Your control deck.",
+            27f, white, true
         ))
+        root.addView(text(
+            if (page == "linux") "A desktop environment, ready when you are."
+            else "Quick actions in a clean, tactile layout.",
+            13f, muted
+        ))
+        root.addView(space(18))
+    }
+
+    private fun buildTabs() {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+            background = rounded(panel, 17)
+        }
+        tab(bar, "LINUX", page == "linux", amber) { switchPage("linux") }
+        tab(bar, "STREAM DECK", page == "deck", teal) { switchPage("deck") }
+        root.addView(bar, LinearLayout.LayoutParams(-1, dp(52)))
+    }
+
+    private fun switchPage(next: String) {
+        if (page == next) return
+        root.animate().cancel()
+        root.animate().alpha(0f).translationY(dp(8).toFloat()).setDuration(110)
+            .withEndAction {
+                page = next
+                render()
+            }.start()
     }
 
     private fun renderLinux() {
-        val device = card("Thiết bị")
-        val soc = listOf(DeviceInfo.socManufacturer(), DeviceInfo.socModel())
-            .filter { it.isNotBlank() }.joinToString(" ").ifBlank { Build.HARDWARE }
-        device.addView(text("SoC: $soc", 14f, white))
-        device.addView(text("RAM: ${DeviceInfo.ramMb(this)} MB · Android API ${Build.VERSION.SDK_INT}", 13f, white))
-        device.addView(text("Mạng: ${DeviceInfo.networkSummary(this)}", 12f, teal))
-
-        val runtime = card("Linux Runtime · Debian ARM64")
-        val ready = LinuxRuntimeManager.isInstalled(this)
-        runtime.addView(text(
-            when {
-                ready -> "Đã cài Debian rootfs và PRoot trong vùng dữ liệu UrikamiOS."
-                runtimeBusy -> runtimeStatus
-                !LinuxRuntimeManager.isSupportedDevice() -> "Thiết bị hiện tại không phải ARM64; runtime chưa hỗ trợ ABI này."
-                else -> runtimeError ?: runtimeStatus
-            },
-            13f, if (ready) Color.rgb(123, 216, 143) else if (runtimeBusy) teal else muted
-        ))
-        if (runtimeBusy) {
-            val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-            progress.isIndeterminate = runtimeProgress == null
-            runtimeProgress?.let { progress.progress = it }
-            runtime.addView(progress, LinearLayout.LayoutParams(-1, dp(8)).apply {
-                topMargin = dp(8); bottomMargin = dp(8)
-            })
+        val device = card("DEVICE OVERVIEW", "Live host information", teal)
+        val soc = runCatching {
+            listOf(DeviceInfo.socManufacturer(), DeviceInfo.socModel())
+                .filter { it.isNotBlank() }.joinToString(" ")
+                .ifBlank { Build.HARDWARE.ifBlank { "Unknown chipset" } }
+        }.getOrDefault("Unknown chipset")
+        val ram = runCatching { DeviceInfo.ramMb(this) }.getOrDefault(0L)
+        val network = runCatching { DeviceInfo.networkSummary(this) }
+            .getOrDefault("Network status unavailable")
+        val stats = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        button(runtime, if (runtimeBusy) "Đang tải Linux Runtime…" else "Tải / cài Linux Runtime", amber,
-            !runtimeBusy && LinuxRuntimeManager.isSupportedDevice()) { startRuntimeInstall() }
-        button(runtime, "Mở Linux Terminal trong app", teal, ready) { openLinuxTerminal() }
+        stats.addView(statBlock("PROCESSOR", soc, teal), LinearLayout.LayoutParams(0, -2, 1f))
+        stats.addView(statBlock("MEMORY", if (ram > 0) "$ram MB" else "—", amber), LinearLayout.LayoutParams(0, -2, 1f))
+        device.addView(stats)
+        device.addView(space(12))
+        device.addView(text("NETWORK  ·  $network", 11f, muted, true))
+
+        val runtime = card("LINUX RUNTIME", "Debian Bookworm · ARM64", amber)
+        val statusRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        runtimeReadyDot = View(this).apply {
+            background = rounded(if (LinuxRuntimeManager.isInstalled(this@MainActivity)) green else amber, 99)
+        }
+        statusRow.addView(runtimeReadyDot, LinearLayout.LayoutParams(dp(8), dp(8)))
+        runtimeStatusView = text(runtimeStatus, 12f, white)
+        statusRow.addView(runtimeStatusView, LinearLayout.LayoutParams(0, -2, 1f).apply {
+            leftMargin = dp(9)
+        })
+        runtime.addView(statusRow)
+        runtimeProgressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = runtimeProgress == null
+            progress = runtimeProgress ?: 0
+            progressTintList = android.content.res.ColorStateList.valueOf(amber)
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(amber)
+            visibility = if (runtimeBusy) View.VISIBLE else View.GONE
+        }
+        runtime.addView(runtimeProgressBar, LinearLayout.LayoutParams(-1, dp(5)).apply {
+            topMargin = dp(14)
+            bottomMargin = dp(4)
+        })
+        runtimeInstallButton = actionButton(
+            runtime,
+            if (runtimeBusy) "DOWNLOADING LINUX…" else if (LinuxRuntimeManager.isInstalled(this)) "RUNTIME INSTALLED" else "DOWNLOAD LINUX RUNTIME",
+            amber,
+            !runtimeBusy && !LinuxRuntimeManager.isInstalled(this)
+        ) { startRuntimeInstall() }
         runtime.addView(text(
-            "Lần đầu mở ứng dụng, UrikamiOS tự tải Debian ARM64 từ Docker Registry chính thức. " +
-                "Dữ liệu được lưu trong bộ nhớ riêng của APK; không tải source từ repository GitHub của dự án.",
-            12f, muted
+            "One-time setup. The Debian runtime is stored inside UrikamiOS; no Termux or GitHub app is required.",
+            11f, muted
         ))
 
-        val desktop = card("Linux Desktop")
+        val desktop = card("KDE PLASMA DESKTOP", "The one-tap Linux experience", teal)
         desktop.addView(text(
-            "Bản này đã có Debian shell chạy trực tiếp trong app. Bộ hiển thị KDE Plasma/X11 nhúng " +
-                "vào Activity chưa hoàn thành; nút desktop sẽ chỉ được bật sau khi có renderer nội bộ.",
+            "The in-app KDE Plasma renderer is not part of this build yet. The runtime installer is available, but this button stays unavailable until the desktop session can be displayed inside UrikamiOS.",
             12f, muted
         ))
-        button(desktop, "Mở Debian Terminal", teal, ready) { openLinuxTerminal() }
+        actionButton(desktop, "KDE PLASMA · INTEGRATION IN PROGRESS", teal, false) { }
     }
 
     private fun renderDeck() {
-        val software = card("Urikami Stream Deck · 15 phím")
-        software.addView(text(
-            "Bàn phím Stream Deck ảo chạy ngay trong UrikamiOS. Chạm để chạy tác vụ; nhấn giữ để đổi tên và gán hành động.",
-            12f, muted
+        val deck = card("VIRTUAL STREAM DECK", "15 customizable keys · 5 × 3 layout", teal)
+        deck.addView(text(
+            "Tap a key to run its action. Press and hold to edit its label and action.",
+            11f, muted
         ))
+        deck.addView(space(12))
         for (rowIndex in 0 until 3) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER
+                gravity = Gravity.CENTER
             }
             for (column in 0 until 5) {
                 val index = rowIndex * 5 + column
-                val key = Button(this).apply {
-                    text = deckLabel(index)
-                    isAllCaps = false
-                    textSize = 10f
-                    setTextColor(if (index == 0) Color.BLACK else Color.WHITE)
-                    minHeight = dp(62)
-                    background = rounded(
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(2), dp(8), dp(2), dp(7))
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
                         when (index) {
-                            0 -> amber
-                            1 -> teal
-                            else -> Color.rgb(54, 61, 73)
-                        }, 10
-                    )
-                    setOnClickListener { runDeckAction(index) }
-                    setOnLongClickListener { editDeckKey(index); true }
+                            0 -> intArrayOf(Color.rgb(75, 89, 111), Color.rgb(44, 55, 73))
+                            1 -> intArrayOf(Color.rgb(40, 119, 116), Color.rgb(28, 74, 79))
+                            2 -> intArrayOf(Color.rgb(104, 79, 54), Color.rgb(65, 51, 42))
+                            else -> intArrayOf(Color.rgb(39, 50, 67), Color.rgb(27, 35, 49))
+                        }
+                    ).apply {
+                        cornerRadius = dp(13).toFloat()
+                        setStroke(dp(1), line)
+                    }
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        animatePress(this)
+                        runDeckAction(index)
+                    }
+                    setOnLongClickListener {
+                        editDeckKey(index)
+                        true
+                    }
                 }
-                row.addView(key, LinearLayout.LayoutParams(0, dp(76), 1f).apply {
+                val label = deckLabel(index)
+                tile.addView(text(
+                    when (index) { 0 -> "◈"; 1 -> "↓"; 2 -> "⌁"; else -> "%02d".format(index + 1) },
+                    17f, if (index == 0) amber else if (index == 1) teal else white, true
+                ))
+                tile.addView(text(
+                    label.uppercase().take(10),
+                    8f, white, true
+                ))
+                row.addView(tile, LinearLayout.LayoutParams(0, dp(72), 1f).apply {
                     setMargins(dp(3), dp(3), dp(3), dp(3))
                 })
             }
-            software.addView(row)
+            deck.addView(row)
         }
 
-        val account = card("Tài khoản Stream")
+        val account = card("STEAM ACCOUNT", "Account connection", amber)
         account.addView(text(
-            "Chưa kết nối tài khoản. Phần đăng nhập sẽ được nối sau khi xác định đúng nhà cung cấp tài khoản.",
+            "Not connected. Steam sign-in will use the official authentication flow when account integration is enabled.",
+            12f, muted
+        ))
+        val note = card("YOUR DECK", "Made for touch", teal)
+        note.addView(text(
+            "The virtual keypad runs in this app. No external Stream Deck app or USB hardware is required for this mode.",
             12f, muted
         ))
     }
 
     private fun startRuntimeInstall() {
-        if (runtimeBusy || LinuxRuntimeManager.isInstalled(this)) {
-            render()
+        if (runtimeBusy || LinuxRuntimeManager.isInstalling()) {
+            runtimeBusy = true
+            runtimeStatus = "Linux Runtime đang được tải trong nền."
+            updateRuntimeWidgets()
             return
         }
+        if (LinuxRuntimeManager.isInstalled(this)) {
+            runtimeBusy = false
+            runtimeStatus = "Debian ARM64 đã sẵn sàng."
+            updateRuntimeWidgets()
+            return
+        }
+        if (!LinuxRuntimeManager.isSupportedDevice()) {
+            runtimeError = "Thiết bị này chưa được hỗ trợ; cần Android ARM64."
+            runtimeStatus = runtimeError!!
+            updateRuntimeWidgets()
+            toast(runtimeStatus)
+            return
+        }
+
         runtimeBusy = true
         runtimeError = null
         runtimeStatus = "Đang chuẩn bị Linux Runtime…"
         runtimeProgress = null
-        render()
+        lastProgressKey = ""
+        updateRuntimeWidgets()
+
         LinuxRuntimeManager.install(this, { progress ->
-            runOnUiThread {
-                runtimeStatus = progress.message
-                runtimeProgress = progress.percent
-                render()
+            // Network reads can emit hundreds of callbacks. Only redraw the tiny
+            // status/progress widgets when the visible state actually changes.
+            val key = "${progress.message}|${progress.percent}"
+            if (key != lastProgressKey) {
+                lastProgressKey = key
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    runtimeStatus = progress.message
+                    runtimeProgress = progress.percent
+                    updateRuntimeWidgets()
+                }
             }
         }, { result ->
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 runtimeBusy = false
                 runtimeProgress = null
                 result.onSuccess {
-                    runtimeStatus = "Linux Runtime đã sẵn sàng."
+                    runtimeStatus = "Debian ARM64 đã sẵn sàng."
                     runtimeError = null
-                    toast("Đã cài Debian ARM64 trong UrikamiOS.")
+                    toast("Linux Runtime đã cài đặt.")
                 }.onFailure {
-                    runtimeStatus = "Không cài được Linux Runtime."
+                    runtimeStatus = "Không thể cài Linux Runtime."
                     runtimeError = it.message ?: "Lỗi không xác định."
-                    toast(runtimeError ?: "Lỗi cài runtime.")
+                    toast(runtimeError ?: runtimeStatus)
                 }
-                render()
+                updateRuntimeWidgets()
             }
         })
     }
 
-    private fun openLinuxTerminal() {
+    private fun updateRuntimeWidgets() {
+        if (!::root.isInitialized) return
+        val installed = runCatching { LinuxRuntimeManager.isInstalled(this) }.getOrDefault(false)
+        val status = when {
+            installed -> "Debian ARM64 đã sẵn sàng."
+            runtimeBusy -> runtimeStatus
+            !LinuxRuntimeManager.isSupportedDevice() -> runtimeError ?: "Thiết bị cần Android ARM64."
+            else -> runtimeError ?: runtimeStatus
+        }
+        runtimeStatusView?.text = status
+        runtimeReadyDot?.background = rounded(
+            if (installed) green else if (runtimeBusy) teal else amber, 99
+        )
+        runtimeProgressBar?.apply {
+            visibility = if (runtimeBusy) View.VISIBLE else View.GONE
+            isIndeterminate = runtimeProgress == null
+            runtimeProgress?.let { progress = it }
+        }
+        runtimeInstallButton?.apply {
+            text = when {
+                runtimeBusy -> "DOWNLOADING LINUX…"
+                installed -> "RUNTIME INSTALLED"
+                else -> "DOWNLOAD LINUX RUNTIME"
+            }
+            isEnabled = !runtimeBusy && !installed && LinuxRuntimeManager.isSupportedDevice()
+            alpha = if (isEnabled) 1f else .62f
+        }
+    }
+
+    private fun openLinuxConsole() {
         if (!LinuxRuntimeManager.isInstalled(this)) {
             toast("Linux Runtime chưa sẵn sàng.")
             return
@@ -212,7 +422,7 @@ class MainActivity : Activity() {
 
     private fun deckLabel(index: Int): String =
         prefs.getString("deck_label_$index", when (index) {
-            0 -> "Linux Terminal"
+            0 -> "Linux Console"
             1 -> "Install Linux"
             2 -> "Device Info"
             else -> "Key ${index + 1}"
@@ -228,7 +438,7 @@ class MainActivity : Activity() {
 
     private fun runDeckAction(index: Int) {
         when (deckAction(index)) {
-            "terminal" -> openLinuxTerminal()
+            "terminal" -> openLinuxConsole()
             "runtime" -> startRuntimeInstall()
             "status" -> toast("UrikamiOS · ${Build.MODEL} · ${DeviceInfo.ramMb(this)} MB RAM")
             else -> toast("${deckLabel(index)} · chưa gán tác vụ")
@@ -242,11 +452,15 @@ class MainActivity : Activity() {
             hint = "Tên phím"
         }
         val choices = listOf(
-            "Không làm gì", "Mở Linux Terminal", "Cài Linux Runtime", "Thông tin thiết bị"
+            "Không làm gì", "Mở Linux console", "Cài Linux Runtime", "Thông tin thiết bị"
         )
         val values = listOf("none", "terminal", "runtime", "status")
         val spinner = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, choices)
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                choices
+            )
             setSelection(values.indexOf(deckAction(index)).coerceAtLeast(0))
         }
         val content = LinearLayout(this).apply {
@@ -259,7 +473,8 @@ class MainActivity : Activity() {
             .setTitle("Cấu hình phím ${index + 1}")
             .setView(content)
             .setPositiveButton("Lưu") { _, _ ->
-                val name = label.text.toString().trim().take(24).ifBlank { "Key ${index + 1}" }
+                val name = label.text.toString().trim().take(24)
+                    .ifBlank { "Key ${index + 1}" }
                 prefs.edit()
                     .putString("deck_label_$index", name)
                     .putString("deck_action_$index", values[spinner.selectedItemPosition])
@@ -270,56 +485,137 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun card(title: String): LinearLayout {
+    private fun card(title: String, subtitle: String, accent: Int): LinearLayout {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(14))
-            background = rounded(panel, 14)
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(panelRaised, panel)
+            ).apply {
+                cornerRadius = dp(19).toFloat()
+                setStroke(dp(1), line)
+            }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(12)
+            }
         }
-        c.addView(text(title, 16f, amber, true))
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleBlock.addView(text(title, 11f, accent, true))
+        titleBlock.addView(text(subtitle, 10f, muted))
+        heading.addView(titleBlock, LinearLayout.LayoutParams(0, -2, 1f))
+        val indicator = View(this).apply { background = rounded(accent, 99) }
+        heading.addView(indicator, LinearLayout.LayoutParams(dp(7), dp(7)))
+        c.addView(heading)
+        c.addView(space(13))
         root.addView(c)
         return c
     }
 
-    private fun button(
-        parent: LinearLayout,
-        title: String,
-        color: Int = amber,
-        enabled: Boolean = true,
-        action: () -> Unit
-    ) {
-        val b = Button(this).apply {
-            text = title
-            isAllCaps = false
-            isEnabled = enabled
-            setTextColor(if (enabled) Color.BLACK else muted)
-            background = rounded(if (enabled) color else Color.DKGRAY, 9)
-            setOnClickListener { action() }
+    private fun statBlock(label: String, value: String, accent: Int): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text(label, 9f, muted, true))
+            addView(text(value.take(28), 12f, accent, true))
         }
-        parent.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+
+    private fun chip(label: String, color: Int): TextView = text(label, 9f, color, true).apply {
+        gravity = Gravity.CENTER
+        setPadding(dp(9), dp(7), dp(9), dp(7))
+        background = GradientDrawable().apply {
+            setColor(Color.argb(25, Color.red(color), Color.green(color), Color.blue(color)))
+            cornerRadius = dp(20).toFloat()
+            setStroke(dp(1), Color.argb(90, Color.red(color), Color.green(color), Color.blue(color)))
+        }
     }
 
-    private fun tabButton(parent: LinearLayout, title: String, color: Int, action: () -> Unit) {
-        val b = Button(this).apply {
+    private fun tab(parent: LinearLayout, title: String, selected: Boolean, accent: Int, action: () -> Unit) {
+        val item = TextView(this).apply {
             text = title
-            isAllCaps = false
-            setTextColor(Color.BLACK)
-            background = rounded(color, 9)
-            setOnClickListener { action() }
+            gravity = Gravity.CENTER
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(if (selected) dark else muted)
+            background = rounded(if (selected) accent else Color.TRANSPARENT, 13)
+            setOnClickListener {
+                animatePress(this)
+                action()
+            }
         }
-        parent.addView(b, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
-            setMargins(dp(3), 0, dp(3), 0)
+        parent.addView(item, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+            setMargins(dp(2), 0, dp(2), 0)
         })
+    }
+
+    private fun actionButton(
+        parent: LinearLayout,
+        label: String,
+        color: Int,
+        enabled: Boolean = true,
+        action: () -> Unit
+    ): TextView {
+        val b = TextView(this).apply {
+            text = label
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            minHeight = dp(46)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setTextColor(if (enabled) dark else muted)
+            background = rounded(if (enabled) color else Color.rgb(47, 56, 69), 13)
+            isClickable = enabled
+            isFocusable = enabled
+            alpha = if (enabled) 1f else .72f
+            setOnClickListener {
+                if (enabled) {
+                    animatePress(this)
+                    action()
+                }
+            }
+        }
+        parent.addView(b, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(12)
+            bottomMargin = dp(10)
+        })
+        return b
+    }
+
+    private fun animatePress(view: View) {
+        view.animate().cancel()
+        view.animate().scaleX(.96f).scaleY(.96f).setDuration(75)
+            .withEndAction {
+                view.animate().scaleX(1f).scaleY(1f).setDuration(150)
+                    .setInterpolator(DecelerateInterpolator()).start()
+            }.start()
+    }
+
+    private fun animateCards() {
+        for (index in 0 until root.childCount) {
+            val child = root.getChildAt(index)
+            if (child === root.getChildAt(0) || child.height == 0) continue
+            child.alpha = 0f
+            child.translationY = dp(10).toFloat()
+            child.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay((index * 28L).coerceAtMost(180L))
+                .setDuration(260)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
     }
 
     private fun text(value: String, size: Float, color: Int, bold: Boolean = false) =
         TextView(this).apply {
             text = value
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+            setTextSize(size)
             setTextColor(color)
             if (bold) setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, dp(3), 0, dp(3))
+            setPadding(0, dp(2), 0, dp(2))
         }
 
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
@@ -327,10 +623,12 @@ class MainActivity : Activity() {
         cornerRadius = dp(radius).toFloat()
     }
 
-    private fun gap(height: Int) = android.view.View(this).apply {
+    private fun space(height: Int) = View(this).apply {
         layoutParams = LinearLayout.LayoutParams(-1, dp(height))
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-    private fun toast(value: String) = Toast.makeText(this, value, Toast.LENGTH_LONG).show()
+
+    private fun toast(value: String) =
+        Toast.makeText(this, value, Toast.LENGTH_LONG).show()
 }
