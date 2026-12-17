@@ -32,9 +32,17 @@ python3 tests/android_source_test.py
 echo "== Doctor behavior tests =="
 python3 tests/doctor_test.py
 echo "== Device detector =="
-bash termux/detect-device.sh | grep -q REC_GPU_MODE
+device_output="$(bash termux/detect-device.sh)"
+if [[ "$device_output" != *"REC_GPU_MODE"* ]]; then
+  echo "FAIL: device detector did not report REC_GPU_MODE" >&2
+  exit 1
+fi
 echo "== Installer dry run =="
-bash install.sh --dry-run --os both --gpu virgl | grep -q "proot-distro login"
+installer_output="$(bash install.sh --dry-run --os both --gpu virgl)"
+if [[ "$installer_output" != *"proot-distro login"* ]]; then
+  echo "FAIL: installer dry run did not reach the Debian login step" >&2
+  exit 1
+fi
 echo "== Benchmark smoke test =="
 python3 os/common/urikami-bench --quick --no-disk --no-gpu --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["cpu_multi_mb_s"]>0 and d["cores"]>=1'
 echo "ALL TESTS PASSED"
