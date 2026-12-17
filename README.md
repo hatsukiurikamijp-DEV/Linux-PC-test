@@ -122,6 +122,7 @@ UrikamiOS + MikuOSは、root権限を必要とせず、Android上でDebian ARM64
 ### 必要環境
 
 - ARM64対応Android端末。RAM 6 GB以上、空きストレージ8 GB以上を推奨します。
+- Debianデスクトップ環境には**Google Chrome Stable**と**Firefox ESR**があらかじめインストールされます。
 - [F-Droid版Termux](https://f-droid.org/packages/com.termux/)または[公式GitHubリリース](https://github.com/termux/termux-app/releases)からインストールしたTermux。Google Play版は使用しないでください。
 - [公式リリース](https://github.com/termux/termux-x11/releases)から別途インストールする**Termux:X11 Android APK**。Termux内のcompanion package `termux-x11-nightly`はインストーラーが導入します。
 - デスクトップ操作にはBluetoothまたはUSBキーボード・マウスを推奨します。
