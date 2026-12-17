@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""urikami-bench — đo hiệu năng thật của máy, không giả lập điểm benchmark.
+
+  urikami-bench                 CPU 1 nhân/mọi nhân, RAM, đĩa, GPU
+  urikami-bench --quick         phép đo nhanh
+  urikami-bench --stress 60     chạy tải CPU tối đa 60 giây, xem xu hướng giảm xung
+  urikami-bench --json          xuất JSON
+
+Bench chỉ đo, không mở khóa phần cứng. Chạy stress lâu có thể làm máy nóng và hao pin.
+"""
+import argparse, glob, hashlib, json, multiprocessing as mp, os, re, shutil, subprocess, sys, tempfile, time
+
+def _hash_worker(seconds, q):
+    buf=os.urandom(1 << 16); end=time.perf_counter()+seconds; done=0
+    while time.perf_counter()<end:
+        for _ in range(64): hashlib.sha256(buf).digest()
+        done += 64
+    q.put(done*len(buf)/(1 << 20))
+
+def cpu_speed(workers, seconds):
+    q=mp.Queue(); procs=[mp.Process(target=_hash_worker,args=(seconds,q)) for _ in range(workers)]
+    t0=time.perf_counter()
+    for p in procs: p.start()
+    total=sum(q.get() for _ in procs)
+    for p in procs: p.join()
+    return total/(time.perf_counter()-t0)
+
+def mem_speed(seconds=2.0):
+    a=bytearray(32 << 20); b=bytearray(32 << 20); n=0; end=time.perf_counter()+seconds; t0=time.perf_counter()
+    while time.perf_counter()<end: b[:]=a; n+=1
+    return n*32/1024/(time.perf_counter()-t0)
+
+def disk_speed(path, mb=128):
+    block=os.urandom(1 << 20); fd,name=tempfile.mkstemp(prefix="urikami-bench-",dir=path)
+    try:
+        t0=time.perf_counter()
+        with os.fdopen(fd,"wb") as f:
+            for _ in range(mb): f.write(block)
+            f.flush(); os.fsync(f.fileno())
+        w=mb/(time.perf_counter()-t0); t0=time.perf_counter()
+        with open(name,"rb") as f:
+            while f.read(1 << 20): pass
+        return w,mb/(time.perf_counter()-t0)
+    finally:
+        try: os.remove(name)
+        except OSError: pass
+
+def temperature():
+    best=None
+    for p in glob.glob("/sys/class/thermal/thermal_zone*/temp"):
+        try: v=float(open(p).read().strip())
+        except (OSError,ValueError): continue
+        v=v/1000 if v>200 else v
+        if 0<v<130 and (best is None or v>best): best=v
+    return best
+
+def gpu_info():
+    info={"renderer":None,"fps":None,"glmark2":None}
+    if shutil.which("glxinfo"):
+        r=subprocess.run(["glxinfo","-B"],capture_output=True,text=True)
+        m=re.search(r"OpenGL renderer string:\s*(.+)",r.stdout)
+        if m: info["renderer"]=m.group(1).strip()
+    if shutil.which("glmark2") and os.environ.get("DISPLAY"):
+        try:
+            r=subprocess.run(["glmark2","--off-screen"],capture_output=True,text=True,timeout=240)
+            m=re.search(r"glmark2 Score:\s*(\d+)",r.stdout)
+            if m: info["glmark2"]=int(m.group(1))
+        except subprocess.TimeoutExpired: pass
+    elif shutil.which("glxgears") and shutil.which("timeout") and os.environ.get("DISPLAY"):
+        r=subprocess.run(["timeout","7","glxgears"],capture_output=True,text=True)
+        fps=re.findall(r"=\s*([\d.]+)\s*FPS",r.stdout)
+        if fps: info["fps"]=float(fps[-1])
+    return info
+
+def stress(workers,seconds):
+    rows=[]
+    for i in range(max(1,seconds//5)):
+        speed=cpu_speed(workers,5); rows.append({"t":(i+1)*5,"mb_s":round(speed,1),"temp_c":temperature()})
+        print(f"  {rows[-1]['t']:>4}s  {speed:8.1f} MB/s"+(f"  {rows[-1]['temp_c']:.0f}°C" if rows[-1]['temp_c'] else ""),flush=True)
+    return rows
+
+def main():
+    ap=argparse.ArgumentParser(description="Đo hiệu năng máy")
+    ap.add_argument("--quick",action="store_true"); ap.add_argument("--stress",type=int,metavar="GIÂY")
+    ap.add_argument("--no-disk",action="store_true"); ap.add_argument("--no-gpu",action="store_true")
+    ap.add_argument("--disk-path",default=os.path.expanduser("~")); ap.add_argument("--json",action="store_true")
+    a=ap.parse_args(); cores=os.cpu_count() or 1; secs=3 if a.quick else 8; out={"cores":cores}
+    say=(lambda *x,**k:None) if a.json else print
+    if a.stress:
+        say(f"Stress {a.stress}s trên {cores} nhân (Ctrl+C để dừng)…")
+        rows=stress(cores,a.stress); out["stress"]=rows
+        first,last=rows[0]["mb_s"],sum(r["mb_s"] for r in rows[-2:])/min(2,len(rows))
+        drop=(1-last/first)*100 if first else 0; out["throttle_percent"]=round(drop,1)
+        say(f"Hụt xung ước tính: {drop:.0f}% (kết quả phụ thuộc tải và nhiệt độ).")
+    else:
+        say(f"Đo CPU 1 nhân ({secs}s)…"); out["cpu_single_mb_s"]=round(cpu_speed(1,secs),1)
+        say(f"Đo CPU {cores} nhân ({secs}s)…"); out["cpu_multi_mb_s"]=round(cpu_speed(cores,secs),1)
+        out["cpu_scaling"]=round(out["cpu_multi_mb_s"]/out["cpu_single_mb_s"],2)
+        say("Đo RAM…"); out["ram_copy_gb_s"]=round(mem_speed(1 if a.quick else 2),2)
+        if not a.no_disk:
+            say("Đo ổ đĩa…")
+            try:
+                w,r=disk_speed(a.disk_path,32 if a.quick else 128); out["disk_write_mb_s"]=round(w,1); out["disk_read_mb_s_cached"]=round(r,1)
+            except OSError as e: out["disk_error"]=str(e)
+        if not a.no_gpu: say("Đo GPU…"); out["gpu"]=gpu_info()
+        out["temp_c"]=temperature()
+        say("===== KẾT QUẢ =====")
+        say(f"CPU 1 nhân: {out['cpu_single_mb_s']:.1f} MB/s")
+        say(f"CPU {cores} nhân: {out['cpu_multi_mb_s']:.1f} MB/s (scale {out['cpu_scaling']}×)")
+        say(f"RAM copy: {out['ram_copy_gb_s']:.2f} GB/s")
+        if "disk_write_mb_s" in out: say(f"Đĩa ghi/đọc: {out['disk_write_mb_s']:.0f}/{out['disk_read_mb_s_cached']:.0f} MB/s; đọc có thể từ cache")
+        if out.get("gpu",{}).get("renderer"): say("GPU renderer: "+out["gpu"]["renderer"])
+        if out.get("temp_c"): say(f"Nhiệt độ đọc được: {out['temp_c']:.0f}°C")
+        say("Bench chỉ đo, không làm máy nhanh hơn.")
+    if a.json: print(json.dumps(out,ensure_ascii=False,indent=2))
+    return 0
+
+if __name__=="__main__": sys.exit(main())

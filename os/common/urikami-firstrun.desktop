@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=UrikamiOS first run
+Exec=urikami-switch --first-run
+Terminal=false
+NoDisplay=true
+X-KDE-autostart-after=panel
+OnlyShowIn=KDE;
