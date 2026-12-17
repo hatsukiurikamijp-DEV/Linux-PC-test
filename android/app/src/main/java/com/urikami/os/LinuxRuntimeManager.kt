@@ -18,6 +18,9 @@ import java.security.MessageDigest
 /** App-owned Debian runtime. No Termux app or external Linux launcher is used. */
 object LinuxRuntimeManager {
     private const val IMAGE = "bookworm-slim"
+    @Volatile private var installInProgress = false
+
+    fun isInstalling(): Boolean = installInProgress
     private const val TOKEN_URL = "https://auth.docker.io/token"
     private const val REGISTRY = "https://registry-1.docker.io"
     private const val ACCEPT = "application/vnd.oci.image.index.v1+json, " +
@@ -38,8 +41,16 @@ object LinuxRuntimeManager {
     }
 
     fun install(context: Context, onProgress: (Progress) -> Unit, onComplete: (Result<Unit>) -> Unit) {
+        synchronized(this) {
+            if (installInProgress) {
+                onComplete(Result.failure(IllegalStateException("Linux Runtime is already installing.")))
+                return
+            }
+            installInProgress = true
+        }
         Thread {
-            val result = runCatching {
+            val result = try {
+                runCatching {
                 require(isSupportedDevice()) {
                     "Bản runtime hiện tại chỉ hỗ trợ Android ARM64 (arm64-v8a)."
                 }
@@ -108,6 +119,9 @@ object LinuxRuntimeManager {
                     pending.deleteRecursively()
                     throw error
                 }
+                }
+            } finally {
+                installInProgress = false
             }
             onComplete(result)
         }.start()
