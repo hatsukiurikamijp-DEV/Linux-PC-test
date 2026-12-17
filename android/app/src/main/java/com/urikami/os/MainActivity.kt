@@ -49,12 +49,6 @@ class MainActivity : Activity() {
         if (::root.isInitialized) render()
     }
 
-    private fun registerUsbReceiver() {
-        if (receiverRegistered) return
-        val filter = IntentFilter(usbAction)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
     private fun render() {
         val scroll = ScrollView(this)
         root = LinearLayout(this).apply {
