@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Chuyển giao diện giữa UrikamiOS và MikuOS trong KDE Plasma."""
+import argparse, glob, os, re, shlex, shutil, subprocess, sys, time
+ETC=os.environ.get("URIKAMI_ETC","/etc/urikami")
+CFG=os.environ.get("URIKAMI_CFG",os.path.expanduser("~/.config/urikami"))
+LOG=os.path.join(os.path.expanduser("~/.cache/urikami"),"switch.log")
+WALL_ROOT=os.environ.get("URIKAMI_WALLPAPERS","/usr/share/wallpapers")
+OS_DEFS={
+ "urikami":{"name":"UrikamiOS","tag":"Windows-style · amber","lnf":"org.urikami.os","scheme":"UrikamiAmber","icons":"breeze-dark","cursor":"breeze_cursors","wallpaper_pkg":"UrikamiOS","accent":"#ffb000","bg":"#1c1c1c"},
+ "miku":{"name":"MikuOS","tag":"Teal · pink · audio visualizer","lnf":"org.mikuos.os","scheme":"MikuTeal","icons":"breeze-dark","cursor":"breeze_cursors","wallpaper_pkg":"MikuOS","accent":"#39c5bb","bg":"#0d1e22"}}
+DRY=False
+
+def log(msg):
+ try:
+  os.makedirs(os.path.dirname(LOG),exist_ok=True)
+  with open(LOG,"a",encoding="utf-8") as f:f.write(time.strftime("%F %T ")+" "+msg+"\n")
+ except OSError:pass
+
+def tool(*names):
+ for n in names:
+  if shutil.which(n):return n
+ return names[0]
+
+def run(cmd):
+ line=" ".join(shlex.quote(c) for c in cmd);log("$ "+line)
+ if DRY:print("+",line);return 0
+ try:
+  r=subprocess.run(cmd,capture_output=True,text=True,timeout=90)
+  if r.stdout or r.stderr:log((r.stdout+r.stderr).strip())
+  return r.returncode
+ except (FileNotFoundError,subprocess.TimeoutExpired) as e:log(str(e));return 127
+
+def read_kv(path):
+ out={}
+ try:
+  for line in open(path,encoding="utf-8"):
+   m=re.match(r'^\s*([A-Z_]+)="?(.*?)"?\s*$',line)
+   if m:out[m.group(1)]=m.group(2)
+ except OSError:pass
+ return out
+
+def installed():
+ val=os.environ.get("URIKAMI_INSTALLED")
+ names=val.split() if val is not None else read_kv(os.path.join(ETC,"state.conf")).get("INSTALLED","").split()
+ return [n for n in names if n in OS_DEFS]
+
+def default_os():
+ d=os.environ.get("URIKAMI_DEFAULT") or read_kv(os.path.join(ETC,"state.conf")).get("DEFAULT_OS","")
+ inst=installed();return d if d in inst else (inst[0] if inst else None)
+
+def current():
+ try:
+  v=open(os.path.join(CFG,"current"),encoding="utf-8").read().strip()
+  return v if v in OS_DEFS else None
+ except OSError:return None
+
+def set_current(os_id):
+ if not DRY:
+  os.makedirs(CFG,exist_ok=True);open(os.path.join(CFG,"current"),"w",encoding="utf-8").write(os_id+"\n")
+
+def pick_wallpaper(pkg):
+ folder=os.path.join(WALL_ROOT,pkg,"contents","images")
+ files=glob.glob(os.path.join(folder,"*.png"))+glob.glob(os.path.join(folder,"*.jpg"))
+ def width(p):
+  m=re.match(r"(\d+)x\d+",os.path.basename(p));return int(m.group(1)) if m else 0
+ return max(files,key=width) if files else (os.path.join(folder,"1920x1080.png") if DRY else None)
+
+def build_plan(os_id):
+ d=OS_DEFS[os_id]
+ plan=[[tool("lookandfeeltool","plasma-apply-lookandfeel"),"-a",d["lnf"],"--resetLayout"]]
+ plan += [[tool("plasma-apply-colorscheme"),d["scheme"]],[tool("plasma-apply-cursortheme"),d["cursor"]],
+          [tool("kwriteconfig6","kwriteconfig5"),"--file","kdeglobals","--group","Icons","--key","Theme",d["icons"]]]
+ wp=pick_wallpaper(d["wallpaper_pkg"])
+ if wp:plan.append([tool("plasma-apply-wallpaperimage"),wp])
+ return plan
+
+def restart_plasmashell():
+ if DRY:print("+ restart plasmashell");return
+ run([tool("kquitapp6","kquitapp5"),"plasmashell"]);time.sleep(1.5)
+ subprocess.Popen(["plasmashell"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+ for _ in range(40):
+  time.sleep(.5)
+  if subprocess.run(["pgrep","-x","plasmashell"],capture_output=True).returncode==0:break
+ time.sleep(2)
+
+def switch(os_id):
+ plan=build_plan(os_id);ok=run(plan[0])==0
+ for cmd in plan[1:]:run(cmd)
+ restart_plasmashell()
+ if ok:set_current(os_id)
+ return ok
+
+def run_gui(target=None):
+ try:from PyQt6 import QtCore,QtWidgets
+ except ImportError:
+  print("Thiếu python3-pyqt6, chuyển OS không có hiệu ứng.",file=sys.stderr)
+  return (0 if switch(target) else 1) if target else 2
+ app=QtWidgets.QApplication(sys.argv[:1]);state={}
+ class Worker(QtCore.QThread):
+  done=QtCore.pyqtSignal(bool)
+  def __init__(self,os_id):super().__init__();self.os_id=os_id
+  def run(self):self.done.emit(switch(self.os_id))
+ class Overlay(QtWidgets.QWidget):
+  def __init__(self,os_id):
+   super().__init__();d=OS_DEFS[os_id]
+   self.setWindowFlags(QtCore.Qt.WindowType.FramelessWindowHint|QtCore.Qt.WindowType.WindowStaysOnTopHint)
+   self.setStyleSheet("background:#000;");self.setWindowOpacity(0.0)
+   lay=QtWidgets.QVBoxLayout(self);lay.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+   self.title=QtWidgets.QLabel("Đang chuyển OS");self.title.setStyleSheet("color:#fff;font-size:34px;font-weight:300;")
+   self.sub=QtWidgets.QLabel("→ "+d["name"]);self.sub.setStyleSheet(f"color:{d['accent']};font-size:22px;")
+   for w in (self.title,self.sub):w.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter);lay.addWidget(w)
+   self.dots=0;self.timer=QtCore.QTimer(self,interval=450,timeout=self.tick)
+   self.anim=QtCore.QPropertyAnimation(self,b"windowOpacity",self)
+  def tick(self):self.dots=(self.dots+1)%4;self.title.setText("Đang chuyển OS"+"."*self.dots)
+  def fade(self,to,ms,then=None):
+   self.anim.stop();self.anim.setDuration(ms);self.anim.setStartValue(self.windowOpacity());self.anim.setEndValue(to)
+   try:self.anim.finished.disconnect()
+   except TypeError:pass
+   if then:self.anim.finished.connect(then)
+   self.anim.start()
+ def start_flow(os_id):
+  ov=Overlay(os_id);state["overlay"]=ov;ov.showFullScreen()
+  def after_black():
+   ov.timer.start();w=Worker(os_id);state["worker"]=w;w.done.connect(finished);w.start()
+  def finished(ok):
+   ov.timer.stop();ov.title.setText("Xong!" if ok else "Chuyển OS không thành công")
+   ov.sub.setText(OS_DEFS[os_id]["name"] if ok else "Xem ~/.cache/urikami/switch.log")
+   QtCore.QTimer.singleShot(900 if ok else 2500,lambda:ov.fade(0.0,1000,app.quit));state["ok"]=ok
+  ov.fade(1.0,700,after_black)
+ if target:start_flow(target)
+ else:
+  class Picker(QtWidgets.QWidget):
+   def __init__(self):
+    super().__init__();self.setWindowTitle("Chuyển OS");self.setMinimumWidth(420)
+    lay=QtWidgets.QVBoxLayout(self);lay.setSpacing(14);lay.setContentsMargins(24,24,24,24)
+    head=QtWidgets.QLabel("Chọn hệ điều hành");head.setStyleSheet("font-size:20px;font-weight:600;");lay.addWidget(head)
+    cur,inst=current(),installed()
+    for os_id,d in OS_DEFS.items():
+     status="Đang dùng" if os_id==cur else ("Đã cài · bấm để chuyển" if os_id in inst else "Chưa cài")
+     btn=QtWidgets.QPushButton(f"{d['name']}\n{d['tag']}\n{status}");btn.setEnabled(os_id in inst and os_id!=cur);btn.setMinimumHeight(96)
+     btn.setStyleSheet(f"QPushButton{{text-align:left;padding:12px 16px;border-radius:10px;border:2px solid {d['accent']};background:{d['bg']};color:#fff;}}QPushButton:disabled{{border-color:#555;color:#888;}}")
+     btn.clicked.connect(lambda _=False,o=os_id:self.pick(o));lay.addWidget(btn)
+    if len(inst)<2:
+     note=QtWidgets.QLabel("Bạn mới cài 1 OS. Thêm OS kia bằng install-os.sh both.");note.setWordWrap(True);lay.addWidget(note)
+   def pick(self,os_id):self.hide();start_flow(os_id)
+  picker=Picker();state["picker"]=picker;picker.show()
+ app.exec();return 0 if state.get("ok",True) else 1
+
+def first_run():
+ marker=os.path.join(CFG,".firstrun-done")
+ if os.path.exists(marker):return 0
+ d=default_os()
+ if not d:return 0
+ time.sleep(6);ok=switch(d)
+ if ok and not DRY:os.makedirs(CFG,exist_ok=True);open(marker,"w").close()
+ return 0 if ok else 1
+
+def main(argv=None):
+ global DRY
+ ap=argparse.ArgumentParser(description="Chuyển giao diện UrikamiOS/MikuOS")
+ ap.add_argument("--to",choices=list(OS_DEFS));ap.add_argument("--no-fade",action="store_true")
+ ap.add_argument("--first-run",action="store_true");ap.add_argument("--list",action="store_true")
+ ap.add_argument("--current",action="store_true");ap.add_argument("--dry-run",action="store_true")
+ args=ap.parse_args(argv);DRY=args.dry_run or os.environ.get("URIKAMI_DRY_RUN")=="1"
+ if args.list:
+  cur=current()
+  for n in installed():print(n+(" *" if n==cur else ""))
+  return 0
+ if args.current:print(current() or "-");return 0
+ if args.first_run:return first_run()
+ inst=installed()
+ if not inst:print("Chưa cài OS nào.",file=sys.stderr);return 2
+ if args.to:
+  if args.to not in inst:print(f"{args.to} chưa được cài.",file=sys.stderr);return 2
+  if args.to==current():print("Đang dùng giao diện này rồi.");return 0
+  if args.no_fade or DRY or not os.environ.get("DISPLAY"):return 0 if switch(args.to) else 1
+  return run_gui(args.to)
+ if not os.environ.get("DISPLAY"):print("Không có DISPLAY; dùng --to urikami|miku.",file=sys.stderr);return 2
+ return run_gui(None)
+
+if __name__=="__main__":sys.exit(main())

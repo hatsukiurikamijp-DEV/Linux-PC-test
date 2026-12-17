@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Switch OS
+Name[vi]=Chuyển OS
+GenericName=Chuyển giữa UrikamiOS và MikuOS
+Comment=Chuyển giao diện giữa UrikamiOS và MikuOS
+Exec=urikami-switch
+Icon=preferences-desktop-theme-global
+Terminal=false
+Categories=Settings;DesktopSettings;Qt;KDE;
+Keywords=os;switch;theme;miku;urikami;giao diện;chuyển;
